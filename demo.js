@@ -550,6 +550,14 @@
     if (!c) { c = swaps[++swapSeq] = {id: swapSeq, status: "draft", source: null, subject: null, charged: 0, created_at: iso(Date.now()), updated_at: iso(Date.now())}; }
     return swapOut(c);
   });
+  on("POST", /^\/stories\/cafe\/draft$/, () => {
+    const x = currentSwap() || (swaps[++swapSeq] = {id: swapSeq, status: "draft", created_at: iso(Date.now())});
+    if (x.status !== "draft" || (x.source && x.source.story !== "cafe"))
+      throw err(409, "busy", "Сначала заверши текущую замену или отмени черновик.");
+    x.source = {story: "cafe", name: "Бегемот в кафе", duration: 6, w: 540, h: 960};
+    x.updated_at = iso(Date.now());
+    return swapOut(x);
+  });
   on("GET", /^\/swaps$/, (_, q) => Object.values(swaps).filter((x) => x.status !== "draft").sort((a, b) => b.id - a.id)
     .slice(0, Math.max(1, int(q.get("limit") || 20))).map(swapOut));
   on("GET", /^\/swap\/(\d+)$/, ([id]) => swapOut(getSwap(id)));

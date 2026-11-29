@@ -525,6 +525,7 @@
     if ((m = /^m(\d+)$/.exec(p))) return {tab: "montage", montageId: Number(m[1])};
     if ((m = /^v(\d+)$/.exec(p))) return {tab: "trends", card: {type: "video", id: Number(m[1])}};
     if ((m = /^x(\d+)$/.exec(p))) return {tab: "generation", card: {type: "swap", id: Number(m[1])}};
+    if (p === "story_cafe") return {tab: "generation", card: {type: "story"}};
     if (p === "x") return {tab: "generation"};
     const short = {m: "montage", s: "sounds", t: "trends", r: "radar", p: "profile"};
     if (short[p]) return {tab: short[p]};
@@ -550,7 +551,7 @@
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(h("div", {class: "top"}, [h("div", null, [brandMark(), h("div", {class: "sub"}, ["загружаю…"])])]));
       view.appendChild(skeleton(5));
-    } else if (!S.me.onboarded && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
+    } else if (!S.me.onboarded && !(S.storyVisit && ["generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(renderOnboarding());
       if (S.onb.step > 0) back = () => { S.onb.step -= 1; haptic(); render(); };
@@ -590,6 +591,7 @@
       case "admin": return S.me.is_admin && !DEMO ? (card.panel ||= window.openOwnerPanel({api, h, actor:S.me.id})) : stateBox("🔒", "Доступ закрыт");
       case "niche": return renderNicheCard(card);
       case "nocredits": return renderNoCredits(card);
+      case "story": return renderStory(card);
       case "swap": return renderSwapCard(card);
       default: return stateBox("🤷", "Такого экрана нет", null, [h("button", {class: "act", onclick: closeCard}, ["Назад"])]);
     }
@@ -1523,6 +1525,41 @@
       h("div", {class: "t"}, [(x.subject && (x.subject.name_ru || x.subject.text)) || "замена #" + x.id]),
       h("div", {class: "m"}, [(SWAP_STATUS[x.status] || x.status) + (x.source ? " · " + mmss(x.source.duration) : "") + (x.cost ? " · " + x.cost + " кр." : "") + " · " + ago(x.updated_at)])])])))]);
   }
+  function renderStory(card) {
+    const tag = h("input", {type: "text", maxlength: 24, placeholder: "Например, petclub",
+      value: card.tag || "", oninput: (e) => { card.tag = e.target.value; }});
+    async function useStory() {
+      if (card.busy) return;
+      card.busy = true; render();
+      try {
+        const draft = await api("/stories/cafe/draft", {method: "POST"});
+        if (S.card !== card) return;
+        S.swap.text = ""; S.swap.link = ""; S.swap.consent = false;
+        S.swap.photoErrors = []; S.swap.previewId = null; S.swap.error = null;
+        swapSet(draft);
+        openCard({type: "swap", id: draft.id});
+      } catch (e) { if (S.card === card) handleError(e); }
+      finally { card.busy = false; if (S.card === card) render(); }
+    }
+    function share() {
+      const campaign = tag.value.trim().toLowerCase();
+      if (campaign && !/^[a-z0-9-]{1,24}$/.test(campaign)) {
+        toast("Для метки подойдут латинские буквы, цифры и дефис"); return;
+      }
+      copyText("https://t.me/" + BOT + "?start=story_cafe" + (campaign ? "_" + campaign : ""));
+    }
+    return section("Бегемот в кафе", [
+      h("video", {src: "./assets/stories/cafe.mp4", poster: "./assets/stories/cafe.jpg", controls: true, playsinline: true,
+        preload: "metadata", style: "display:block;width:100%;max-height:48vh;background:#151515;border-radius:12px"}),
+      h("p", null, ["Выбери своего героя для этой шестисекундной сцены."]),
+      h("button", {class: "act primary", disabled: card.busy, onclick: useStory},
+        [card.busy ? "Открываю черновик…" : "Повторить со своим героем"]),
+      h("details", null, [h("summary", null, ["Поделиться сюжетом"]),
+        h("label", null, ["Метка соавтора (по желанию)", tag]),
+        h("button", {class: "act", onclick: share}, ["Скопировать ссылку"])])
+    ]);
+  }
+
   function renderSwapCard(card = {}) {
     const W = S.swap, root = h("div");
     const head = (sub) => h("div", {class: "top generation-top"}, [h("div", null, [h("h1", null, ["Генерация"]), sub ? h("div", {class: "sub"}, [sub]) : null]), creditsBadge()]);
@@ -1547,6 +1584,7 @@
       ]));
     } else if (sw.status === "draft") { root.appendChild(head("черновик")); root.appendChild(renderSwapDraft(sw)); }
     else { root.appendChild(head(SWAP_STATUS[sw.status] || sw.status)); root.appendChild(renderSwapState(sw)); }
+    root.appendChild(section("Готовый сюжет", [h("button", {class: "act", onclick: () => openCard({type: "story"})}, ["Бегемот в кафе · 6 с"])]));
     root.appendChild(renderSwapHistory());
     return root;
   }
@@ -2086,7 +2124,8 @@
       render(); return;
     }
     const r = initialRoute();
-    if (!S.me.onboarded && r?.card?.type !== "admin") { S.tab = "trends"; render(); return; }
+    S.storyVisit = r?.card?.type === "story";
+    if (!S.me.onboarded && !S.storyVisit && r?.card?.type !== "admin") { S.tab = "trends"; render(); return; }
     if (r) {
       S.tab = r.tab;
       if (r.card) S.card = r.card;
