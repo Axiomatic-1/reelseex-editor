@@ -524,7 +524,7 @@
       credits: user.credits, paid_credits: user.paid_credits, price_per_s: pps, limits: SWAP_LIMITS, needs_consent: !!(x.subject && x.subject.kind === "person"),
       progress: (x.status === "queued" || x.status === "running") ? x.progress || null : null,
       result: x.status === "done" ? {duration: x.source.duration, who: x.subject.name_ru || x.subject.text} : null,
-      error: x.status === "error" ? x.error : null,
+      error: x.status === "error" ? x.error : null, recovery: x.recovery || {},
       chunks: x.status === "done" ? swapChunks(x) : [], redo: x.redo || null,
       can: {go: draft && !!x.source && !!x.subject, cancel: draft, redo: x.status === "done" && !(x.redo && x.redo.status === "running")},
       created_at: x.created_at, updated_at: x.updated_at};
@@ -605,6 +605,19 @@
     const x = draftSwap(id);
     if (x.subject?.photos) demoPhotos(x,x.subject.photos.filter(p=>p.id!==q.get("photo_id")));
     return swapOut(x);
+  });
+  on("POST", /^\/swap\/(\d+)\/recover\/(cat|pug|shepherd|source)$/, ([id, choice]) => {
+    const old = getSwap(id);
+    if (!old.recovery?.[choice]) throw err(400, "bad_request", "Этот вариант восстановления недоступен.");
+    const previous = swaps[old.recoveryId];
+    if (previous && previous.status !== "cancelled" && old.choice === choice) return swapOut(previous);
+    if (currentSwap()) throw err(409, "busy", "Уже есть открытый черновик.");
+    const label = old.recovery[choice];
+    const draft = swaps[++swapSeq] = {id: swapSeq, status: "draft", quality: old.quality, charged: 0,
+      created_at: iso(Date.now()), updated_at: iso(Date.now()), source: choice === "source" ? null : old.source,
+      subject: choice === "source" ? old.subject : {mode: "name", kind: "animal", text: label, name_ru: label}};
+    old.recoveryId = draft.id; old.choice = choice;
+    return swapOut(draft);
   });
   on("POST", /^\/swap\/(\d+)\/cancel$/, ([id]) => {
     const x = getSwap(id);

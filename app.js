@@ -522,6 +522,7 @@
     if (!p) return null;
     if (p === "admin" && S.me && S.me.is_admin && !DEMO) return {tab:"profile",card:{type:"admin"}};
     let m;
+    if ((m = /^recover_(\d+)_(cat|pug|shepherd|source)$/.exec(p))) return {tab: "generation", recover: [Number(m[1]), m[2]]};
     if ((m = /^m(\d+)$/.exec(p))) return {tab: "montage", montageId: Number(m[1])};
     if ((m = /^v(\d+)$/.exec(p))) return {tab: "trends", card: {type: "video", id: Number(m[1])}};
     if ((m = /^x(\d+)$/.exec(p))) return {tab: "generation", card: {type: "swap", id: Number(m[1])}};
@@ -1274,6 +1275,14 @@
     try { await fn(); haptic("success"); } catch (e) { handleError(e); }
     finally { W.busy = false; if (swapOnScreen()) render(); }
   }
+  function swapRecover(id, choice) {
+    return swapAct(async () => {
+      const draft = await api("/swap/" + id + "/recover/" + choice, {method: "POST"});
+      Object.assign(S.swap, {text: "", link: "", consent: false, previewId: null, photoErrors: [], list: null});
+      swapSet(draft);
+      openCard({type: "swap", id: draft.id});
+    });
+  }
   function swapNew() { return swapAct(async () => { S.swap.text = ""; S.swap.link = ""; S.swap.consent = false; S.swap.previewId = null; S.swap.photoErrors = []; swapSet(await api("/swap", {method: "POST"})); }); }
   function sendSwapFile(path, file, extra) {
     if (DEMO) return api(path,{method:"POST",body:{name:file.name,size:file.size,type:file.type,...extra}});
@@ -1358,8 +1367,9 @@
     const W = S.swap, sw = W.cur;
     if (sw.needs_consent && !W.consent) { haptic("warning"); toast("Подтверди, что на фото ты или у тебя есть разрешение этого человека"); return; }
     return swapAct(async () => {
+      if (!(await confirmDialog("Запустить замену за " + sw.cost + " кр.?"))) return;
       let r;
-      try { r = await api("/swap/" + sw.id + "/go", {method: "POST", body: {consent: !!W.consent}}); }
+      try { r = await api("/swap/" + sw.id + "/go", {method: "POST", body: {consent: !!W.consent, expected: sw.updated_at, price: sw.cost}}); }
       catch (e) {
         if (e && e.status === 402) { haptic("warning"); openCard({type: "nocredits", paidOnly: true, need: e.need !== undefined ? e.need : sw.cost, have: e.have !== undefined ? e.have : paidCredits()}); return; }
         throw e;
@@ -1477,8 +1487,9 @@
       const redo = renderSwapRedo(sw);
       if (redo) box.appendChild(redo);
     } else if (sw.status === "error") {
-      box.appendChild(stateBox("😕", "Не получилось", sw.error || "Что-то пошло не так. Кредиты вернул.",
-        [h("button", {class: "act primary", disabled: S.swap.busy, onclick: swapNew}, ["Попробовать ещё раз"])]));
+      const choices = Object.entries(sw.recovery || {});
+      box.appendChild(stateBox("😕", choices.length ? "Материал отклонён" : "Не получилось", sw.error || "Что-то пошло не так. Кредиты вернул.",
+        choices.length ? choices.map(([key, title]) => h("button", {class: "act", disabled: S.swap.busy, onclick: () => swapRecover(sw.id, key)}, [title])) : [h("button", {class: "act primary", disabled: S.swap.busy, onclick: swapNew}, ["Попробовать ещё раз"])]));
     } else {
       box.appendChild(stateBox("🚫", "Замена отменена", null, [h("button", {class: "act primary", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
     }
@@ -1521,9 +1532,9 @@
     if (W.list === null) { loadSwapList(); return h("div"); }
     const past = (W.list || []).filter((x) => !(W.cur && x.id === W.cur.id));      // текущая замена уже показана выше
     if (!past.length) return h("div");
-    return section("Прошлые замены", [h("div", null, past.map((x) => h("div", {class: "item static"}, [x.can && x.can.redo ? h("button", {class: "act", style: "order:2", onclick: () => openCard({type: "swap", id: x.id})}, ["Переделать отрезок"]) : null, h("div", {class: "grow"}, [
+    return section("Прошлые замены", [h("div", null, past.map((x) => h("div", {class: "item static"}, [Object.keys(x.recovery || {}).length ? h("button", {class: "act", onclick: () => openCard({type: "swap", id: x.id})}, ["Выбрать другой вариант"]) : null, x.can && x.can.redo ? h("button", {class: "act", style: "order:2", onclick: () => openCard({type: "swap", id: x.id})}, ["Переделать отрезок"]) : null, h("div", {class: "grow"}, [
       h("div", {class: "t"}, [(x.subject && (x.subject.name_ru || x.subject.text)) || "замена #" + x.id]),
-      h("div", {class: "m"}, [(SWAP_STATUS[x.status] || x.status) + (x.source ? " · " + mmss(x.source.duration) : "") + (x.cost ? " · " + x.cost + " кр." : "") + " · " + ago(x.updated_at)])])])))]);
+      h("div", {class: "m"}, [(Object.keys(x.recovery || {}).length ? "отклонено по правилам генерации" : SWAP_STATUS[x.status] || x.status) + (x.source ? " · " + mmss(x.source.duration) : "") + (x.cost ? " · " + x.cost + " кр." : "") + " · " + ago(x.updated_at)])])])))]);
   }
   function renderStory(card) {
     const tag = h("input", {type: "text", maxlength: 24, placeholder: "Например, petclub",
@@ -2128,6 +2139,7 @@
     if (!S.me.onboarded && !S.storyVisit && r?.card?.type !== "admin") { S.tab = "trends"; render(); return; }
     if (r) {
       S.tab = r.tab;
+      if (r.recover) { await swapRecover(...r.recover); render(); return; }
       if (r.card) S.card = r.card;
       if (r.montageId) {
         try { const c = await api("/montage/current", {timeout: 5000}); S.montage.cur = c && c.montage ? c.montage : null; } catch (e) { S.montage.cur = undefined; }
