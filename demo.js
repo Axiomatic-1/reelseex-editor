@@ -524,18 +524,24 @@
   function swapConsent(sub) {
     return !!(sub && (sub.kind === "person" || sub.actors?.some(actor => actor.photos.some(p => p.person))));
   }
+  function swapQualities(x) {
+    const choices = x.subject?.mode === "cast" ? ["pro"] : ["pro", "lite"];
+    if (!swapConsent(x.subject)) choices.unshift("magi");
+    return choices;
+  }
   function swapOut(x) {
     const draft = x.status === "draft";
-    const pps = x.quality === "lite" ? SWAP_PRICE_LITE : SWAP_PRICE;
-    return {id: x.id, status: x.status, quality: x.quality || "pro", prices: {pro: SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: null},
-      qualities: x.subject?.mode === "cast" ? ["pro"] : ["pro", "lite"], source: x.source, subject: x.subject,
+    const qualities = swapQualities(x), quality = x.quality || qualities[0];
+    const prices = {pro: SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: 12}, pps = prices[quality];
+    return {id: x.id, status: x.status, quality, prices,
+      qualities, source: x.source, subject: x.subject,
       cost: draft ? (x.source ? Math.ceil(x.source.duration) * pps : null) : (x.charged || null),
       credits: user.credits, paid_credits: user.paid_credits, price_per_s: pps, limits: SWAP_LIMITS, needs_consent: swapConsent(x.subject),
       progress: (x.status === "queued" || x.status === "running") ? x.progress || null : null,
       result: x.status === "done" ? {duration: x.source.duration, who: x.subject.name_ru || x.subject.text || "Герои и фон"} : null,
       error: x.status === "error" ? x.error : null, recovery: x.recovery || {},
-      chunks: x.status === "done" && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
-      can: {go: draft && swapReady(x), cancel: draft, redo: x.status === "done" && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
+      chunks: x.status === "done" && quality !== "magi" && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
+      can: {go: draft && swapReady(x), cancel: draft, redo: x.status === "done" && quality !== "magi" && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
       created_at: x.created_at, updated_at: x.updated_at};
   }
   function swapChunks(x) {
@@ -553,7 +559,7 @@
     steps.forEach((p, i) => setTimeout(() => { x.status = "running"; x.progress = p; x.updated_at = iso(Date.now()); }, 700 + i * 500));
     setTimeout(() => { x.status = "done"; x.progress = null; x.updated_at = iso(Date.now()); }, 700 + steps.length * 500);
   }
-  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: SWAP_PRICE, limits: SWAP_LIMITS, qualities: ["pro", "lite"]}; });
+  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: 12, limits: SWAP_LIMITS, qualities: ["magi", "pro", "lite"]}; });
   on("POST", /^\/swap$/, () => {
     let c = currentSwap();
     if (!c) { c = swaps[++swapSeq] = {id: swapSeq, status: "draft", source: null, subject: null, charged: 0, created_at: iso(Date.now()), updated_at: iso(Date.now())}; }
@@ -722,7 +728,7 @@
   });
   on("POST", /^\/swap\/(\d+)\/quality$/, ([id], q, b) => {
     const x = draftSwap(id);
-    if (!b || (b.quality !== "pro" && b.quality !== "lite")) throw err(400, "bad_request", "Неверный запрос: quality");
+    if (!b || !swapQualities(x).includes(b.quality)) throw err(400, "bad_request", "Неверный запрос: quality");
     if (b.quality === "lite" && x.subject?.mode === "cast") throw err(400, "bad_request", "Быстрая замена доступна для одного героя.");
     x.quality = b.quality; x.updated_at = iso(Date.now());
     return swapOut(x);
@@ -742,7 +748,9 @@
     if (!x.source) throw err(400, "bad_request", "Сначала добавь ролик, в котором меняем героя.");
     if (!swapReady(x)) throw err(400, "bad_request", "Укажи, кого заменить, и добавь описание или фото нового героя.");
     if (swapConsent(x.subject) && !(b && b.consent)) throw err(400, "bad_request", "На фото человек. Подтверди, что это ты или что у тебя есть разрешение этого человека на использование его внешности.");
-    const cost = Math.ceil(x.source.duration) * (x.quality === "lite" ? SWAP_PRICE_LITE : SWAP_PRICE);
+    const quote = swapOut(x), cost = quote.cost;
+    if (!quote.qualities.includes(quote.quality) || (b?.price != null && cost !== b.price)) throw err(409, "closed", "Проверь модель и цену ещё раз.");
+    x.quality = quote.quality;
     charge(cost, "swap", x.id);
     x.charged = cost;
     runSwap(x);
