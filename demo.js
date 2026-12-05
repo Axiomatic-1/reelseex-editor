@@ -511,22 +511,31 @@
   });
 
   // ---------- замена героя (§3.7): черновик → ролик → кого вставить → go → queued → running → done за ~6 с ----------
-  const SWAP_PRICE = 17, SWAP_LIMITS = {min_s: 3, max_s: 30, upload_mb: 200, photo_mb: 15, max_photos: 4};
+  const SWAP_PRICE = 17, SWAP_LIMITS = {min_s: 3, max_s: 30, upload_mb: 200, photo_mb: 15, max_photos: 4, max_actors: 4, max_actor_photos: 2};
   const swaps = {};
   const SWAP_PRICE_LITE = 6;
   let swapSeq = 0;
+  let actorSeq = 0;
   const SWAP_STAGES = [["refs", "Ищу фото персонажа", 1], ["keyframes", "Рисую опорные кадры", 3], ["video", "Генерирую видео", 2], ["assemble", "Собираю ролик", 1]];
+  function swapReady(x) {
+    const sub = x.subject;
+    return !!(x.source && sub && (sub.mode !== "cast" || sub.actors.length && sub.actors.every(a => a.source && (a.description || a.photos.length))));
+  }
+  function swapConsent(sub) {
+    return !!(sub && (sub.kind === "person" || sub.actors?.some(actor => actor.photos.some(p => p.person))));
+  }
   function swapOut(x) {
     const draft = x.status === "draft";
     const pps = x.quality === "lite" ? SWAP_PRICE_LITE : SWAP_PRICE;
-    return {id: x.id, status: x.status, quality: x.quality || "pro", prices: {pro: SWAP_PRICE, lite: SWAP_PRICE_LITE}, source: x.source, subject: x.subject,
+    return {id: x.id, status: x.status, quality: x.quality || "pro", prices: {pro: SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: null},
+      qualities: x.subject?.mode === "cast" ? ["pro"] : ["pro", "lite"], source: x.source, subject: x.subject,
       cost: draft ? (x.source ? Math.ceil(x.source.duration) * pps : null) : (x.charged || null),
-      credits: user.credits, paid_credits: user.paid_credits, price_per_s: pps, limits: SWAP_LIMITS, needs_consent: !!(x.subject && x.subject.kind === "person"),
+      credits: user.credits, paid_credits: user.paid_credits, price_per_s: pps, limits: SWAP_LIMITS, needs_consent: swapConsent(x.subject),
       progress: (x.status === "queued" || x.status === "running") ? x.progress || null : null,
-      result: x.status === "done" ? {duration: x.source.duration, who: x.subject.name_ru || x.subject.text} : null,
+      result: x.status === "done" ? {duration: x.source.duration, who: x.subject.name_ru || x.subject.text || "Герои и фон"} : null,
       error: x.status === "error" ? x.error : null, recovery: x.recovery || {},
-      chunks: x.status === "done" ? swapChunks(x) : [], redo: x.redo || null,
-      can: {go: draft && !!x.source && !!x.subject, cancel: draft, redo: x.status === "done" && !(x.redo && x.redo.status === "running")},
+      chunks: x.status === "done" && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
+      can: {go: draft && swapReady(x), cancel: draft, redo: x.status === "done" && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
       created_at: x.created_at, updated_at: x.updated_at};
   }
   function swapChunks(x) {
@@ -544,7 +553,7 @@
     steps.forEach((p, i) => setTimeout(() => { x.status = "running"; x.progress = p; x.updated_at = iso(Date.now()); }, 700 + i * 500));
     setTimeout(() => { x.status = "done"; x.progress = null; x.updated_at = iso(Date.now()); }, 700 + steps.length * 500);
   }
-  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: SWAP_PRICE, limits: SWAP_LIMITS}; });
+  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: SWAP_PRICE, limits: SWAP_LIMITS, qualities: ["pro", "lite"]}; });
   on("POST", /^\/swap$/, () => {
     let c = currentSwap();
     if (!c) { c = swaps[++swapSeq] = {id: swapSeq, status: "draft", source: null, subject: null, charged: 0, created_at: iso(Date.now()), updated_at: iso(Date.now())}; }
@@ -606,6 +615,91 @@
     if (x.subject?.photos) demoPhotos(x,x.subject.photos.filter(p=>p.id!==q.get("photo_id")));
     return swapOut(x);
   });
+  function updateSwap(x) {
+    x.updated_at = iso(Date.now());
+    return swapOut(x);
+  }
+  function castSwap(id) {
+    const x = draftSwap(id);
+    if (x.subject?.mode !== "cast") throw err(400, "bad_request", "Сначала выбери режим «Герои и фон».");
+    return x;
+  }
+  function castActor(x, id) {
+    const actor = x.subject.actors.find(a => a.id === id);
+    if (!actor) throw err(404, "not_found", "Герой уже удалён.");
+    return actor;
+  }
+  function castDemoPhoto(q, b) {
+    if (b?.type && !/^image\//.test(b.type)) throw err(400, "bad_request", "Нужен файл изображения.");
+    const name = q.get("name") || b?.name || "Фото";
+    return {id:b?.digest || name, name, person:/me|я|selfie|portrait/i.test(name), preview:b?.file ? URL.createObjectURL(b.file) : null};
+  }
+  function clearPreview(photo) { if (photo?.preview) URL.revokeObjectURL(photo.preview); }
+  on("POST", /^\/swap\/(\d+)\/subject-mode$/, ([id], q, b) => {
+    const x = draftSwap(id);
+    if (b.mode === "cast" && x.subject?.mode !== "cast") {
+      x.subject?.photos?.forEach(clearPreview);
+      x.subject = {mode:"cast", actors:[], background:{description:"", photo:null}};
+      if (x.quality === "lite") x.quality = "pro";
+    } else if (b.mode === "single" && x.subject?.mode === "cast") {
+      x.subject.actors.forEach(actor => actor.photos.forEach(clearPreview));
+      clearPreview(x.subject.background.photo);
+      x.subject = null;
+    }
+    return updateSwap(x);
+  });
+  on("POST", /^\/swap\/(\d+)\/actors$/, ([id], q, b) => {
+    const x = castSwap(id);
+    if (x.subject.actors.length >= SWAP_LIMITS.max_actors) throw err(400, "bad_request", "Можно добавить до 4 героев.");
+    x.subject.actors.push({id:String(++actorSeq), source:(b.source || "").trim(), description:(b.description || "").trim(), photos:[]});
+    return updateSwap(x);
+  });
+  on("PATCH", /^\/swap\/(\d+)\/actors\/([^/]+)$/, ([id, actorId], q, b) => {
+    const x = castSwap(id), actor = castActor(x, actorId);
+    if (b.source !== undefined) actor.source = b.source.trim();
+    if (b.description !== undefined) actor.description = b.description.trim();
+    return updateSwap(x);
+  });
+  on("DELETE", /^\/swap\/(\d+)\/actors\/([^/]+)$/, ([id, actorId]) => {
+    const x = castSwap(id), actor = castActor(x, actorId);
+    actor.photos.forEach(clearPreview);
+    x.subject.actors = x.subject.actors.filter(a => a !== actor);
+    return updateSwap(x);
+  });
+  on("POST", /^\/swap\/(\d+)\/actors\/([^/]+)\/photo$/, ([id, actorId], q, b) => {
+    const x = castSwap(id), actor = castActor(x, actorId), photo = castDemoPhoto(q, b);
+    if (actor.photos.some(p => p.id === photo.id)) clearPreview(photo);
+    else if (actor.photos.length >= SWAP_LIMITS.max_actor_photos) {
+      clearPreview(photo);
+      throw err(400, "bad_request", "Можно добавить до 2 фото на героя.");
+    } else actor.photos.push(photo);
+    return updateSwap(x);
+  });
+  on("DELETE", /^\/swap\/(\d+)\/actors\/([^/]+)\/photo$/, ([id, actorId], q) => {
+    const x = castSwap(id), actor = castActor(x, actorId), photo = actor.photos.find(p => p.id === q.get("photo_id"));
+    clearPreview(photo);
+    actor.photos = actor.photos.filter(p => p !== photo);
+    return updateSwap(x);
+  });
+  on("PATCH", /^\/swap\/(\d+)\/background$/, ([id], q, b) => {
+    const x = castSwap(id);
+    x.subject.background.description = b.description.trim();
+    return updateSwap(x);
+  });
+  on("POST", /^\/swap\/(\d+)\/background\/photo$/, ([id], q, b) => {
+    const x = castSwap(id), photo = castDemoPhoto(q, b);
+    clearPreview(x.subject.background.photo);
+    x.subject.background.photo = photo;
+    return updateSwap(x);
+  });
+  on("DELETE", /^\/swap\/(\d+)\/background\/photo$/, ([id], q) => {
+    const x = castSwap(id);
+    if (x.subject.background.photo?.id === q.get("photo_id")) {
+      clearPreview(x.subject.background.photo);
+      x.subject.background.photo = null;
+    }
+    return updateSwap(x);
+  });
   on("POST", /^\/swap\/(\d+)\/recover\/(cat|pug|shepherd|source)$/, ([id, choice]) => {
     const old = getSwap(id);
     if (!old.recovery?.[choice]) throw err(400, "bad_request", "Этот вариант восстановления недоступен.");
@@ -629,12 +723,13 @@
   on("POST", /^\/swap\/(\d+)\/quality$/, ([id], q, b) => {
     const x = draftSwap(id);
     if (!b || (b.quality !== "pro" && b.quality !== "lite")) throw err(400, "bad_request", "Неверный запрос: quality");
+    if (b.quality === "lite" && x.subject?.mode === "cast") throw err(400, "bad_request", "Быстрая замена доступна для одного героя.");
     x.quality = b.quality; x.updated_at = iso(Date.now());
     return swapOut(x);
   });
   on("POST", /^\/swap\/(\d+)\/redo$/, ([id], q, b) => {
     const x = getSwap(id);
-    if (x.status !== "done") throw err(409, "closed", "Переделать кусок можно только у готового ролика.");
+    if (x.status !== "done" || x.subject?.mode === "cast") throw err(409, "closed", "Переделка отрезка для этой замены недоступна.");
     const c = swapChunks(x)[int(b && b.chunk)];
     if (!c) throw err(400, "bad_request", "Такого куска в ролике нет.");
     charge(c.cost, "swap", "redo:" + x.id);
@@ -645,8 +740,8 @@
   on("POST", /^\/swap\/(\d+)\/go$/, ([id], q, b) => {
     const x = draftSwap(id);
     if (!x.source) throw err(400, "bad_request", "Сначала добавь ролик, в котором меняем героя.");
-    if (!x.subject) throw err(400, "bad_request", "Сначала выбери, кого вставить: напиши животное или пришли фото.");
-    if (x.subject.kind === "person" && !(b && b.consent)) throw err(400, "bad_request", "На фото человек. Подтверди, что это ты или что у тебя есть разрешение этого человека на использование его внешности.");
+    if (!swapReady(x)) throw err(400, "bad_request", "Укажи, кого заменить, и добавь описание или фото нового героя.");
+    if (swapConsent(x.subject) && !(b && b.consent)) throw err(400, "bad_request", "На фото человек. Подтверди, что это ты или что у тебя есть разрешение этого человека на использование его внешности.");
     const cost = Math.ceil(x.source.duration) * (x.quality === "lite" ? SWAP_PRICE_LITE : SWAP_PRICE);
     charge(cost, "swap", x.id);
     x.charged = cost;

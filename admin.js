@@ -101,6 +101,8 @@ window.openOwnerPanel = function ({api, h, actor}) {
         hint("Все проекты аккаунта · на "+date(fal?.account_to)+(fal?.ok?"":" · источник недоступен")),
         line("Оценка по готовым заменам за всё время",m.fal.estimate!=null?"≈ $"+number(m.fal.estimate):"—"),
         hint(m.fal.estimated_swaps+" сохранённых результатов с "+date(m.fal.estimate_since)+". Включает успешные переделки в сумме родительского ролика, пропускает неуспешные вызовы.")));
+    if (m.magi?.estimate > 0) main.append(block("Расходы MAGI-2",
+      line("Оценка по готовым заменам за всё время", "≈ $" + number(m.magi.estimate))));
   }
   function render() {
     const id=++revision;

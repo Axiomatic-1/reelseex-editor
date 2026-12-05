@@ -448,7 +448,7 @@
   function setButtons(main, secondary) { BTN.main = main || null; BTN.secondary = secondary || null; }
   function applyButtons(view) {
     const fallback = [];
-    if (tg) {
+    if (inTelegram) {
       try {
         if (!BTN.wired) {
           BTN.wired = true;
@@ -482,7 +482,7 @@
   function mainProgress(on) { try { if (tg) { on ? tg.MainButton.showProgress(false) : tg.MainButton.hideProgress(); } } catch (e) { /* ignore */ } }
   function applyBack(fn) {
     BTN.back = fn || null;
-    if (!tg || !tg.BackButton) return;
+    if (!inTelegram || !tg.BackButton) return;
     try {
       if (!BTN.backWired) { BTN.backWired = true; tg.BackButton.onClick(() => { if (BTN.back) { dropFocus(); BTN.back(); } }); }
       fn ? tg.BackButton.show() : tg.BackButton.hide();
@@ -564,7 +564,7 @@
       else view.appendChild(renderTab(S.tab));
     }
     // вне Telegram нет нативной BackButton — рисуем свою
-    if (back && !(tg && tg.BackButton)) view.insertBefore(h("button", {class: "back", onclick: back}, ["← Назад"]), view.firstChild);
+    if (back && !(inTelegram && tg.BackButton)) view.insertBefore(h("button", {class: "back", onclick: back}, ["← Назад"]), view.firstChild);
     applyButtons(view);
     applyBack(back);
   }
@@ -1211,11 +1211,15 @@
   }
   const swapVideoPicker = h("input", {type: "file", accept: "video/*,.mp4,.mov", hidden: true, tabindex: "-1", "aria-hidden": "true"});
   const swapPhotoPicker = h("input", {type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif", multiple: true, hidden: true, tabindex: "-1", "aria-hidden": "true"});
+  let castPhotoTarget = null;
   swapVideoPicker.addEventListener("change", () => { const f = swapVideoPicker.files && swapVideoPicker.files[0]; swapVideoPicker.value = ""; if (f) swapUpload("source", f); });
   swapPhotoPicker.addEventListener("change", () => {
     const files = Array.from(swapPhotoPicker.files || []);
     swapPhotoPicker.value = "";
-    if (files.length) uploadHeroPhotos(files);
+    const target = castPhotoTarget;
+    castPhotoTarget = null;
+    if (files.length && target) uploadCastPhotos(target, files);
+    else if (files.length) uploadHeroPhotos(files);
   });
   document.body.appendChild(swapVideoPicker); document.body.appendChild(swapPhotoPicker);
 
@@ -1365,6 +1369,9 @@
   }
   function swapGo() {
     const W = S.swap, sw = W.cur;
+    if (sw.subject?.mode === "cast" && castDraft(sw).edits.size) {
+      toast("Сначала сохрани описания героев и фона."); return;
+    }
     if (sw.needs_consent && !W.consent) { haptic("warning"); toast("Подтверди, что на фото ты или у тебя есть разрешение этого человека"); return; }
     return swapAct(async () => {
       if (!(await confirmDialog("Запустить замену за " + sw.cost + " кр.?"))) return;
@@ -1384,27 +1391,179 @@
   }
   function swapWho(sub) {
     if (!sub) return "";
+    if (sub.mode === "cast") return plural(sub.actors.length, "герой", "героя", "героев");
     if (sub.mode === "name") return (sub.name_ru || sub.text || "животное") + " — фото в высоком разрешении подберу сам";
     return sub.name_ru || "Герой с твоих фото";
   }
-  function renderSwapDraft(sw) {
-    const W = S.swap, box = h("div"), src = sw.source, sub = sw.subject, lim = sw.limits || {};
-    const paid = sw.paid_credits !== undefined ? sw.paid_credits : paidCredits();
-    // 1. ролик
-    const srcKids = [];
-    if (src) srcKids.push(row((src.name ? shortName(src.name) : "ролик по ссылке"), mmss(src.duration) + (src.w && src.h ? " · " + src.w + "×" + src.h : ""),
-      h("button", {class: "act", disabled: W.busy, onclick: () => swapVideoPicker.click()}, ["Заменить"])));
-    else {
-      srcKids.push(h("p", {class: "hint"}, ["Ролик от " + Math.round(lim.min_s || 3) + " до " + Math.round(lim.max_s || 30) + " секунд с одним главным героем."]));
-      srcKids.push(h("div", {class: "chips"}, [h("button", {class: "act primary", disabled: W.busy, onclick: () => swapVideoPicker.click()}, ["➕ Выбрать видео"])]));
-      const input = keepInput(h("input", {type: "url", inputmode: "url", placeholder: "или ссылка на ролик", value: W.link || "", autocomplete: "off"}));
-      input.addEventListener("input", () => { W.link = input.value; });
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); swapLink(); } });
-      srcKids.push(h("div", {class: "field inline"}, [input, h("button", {class: "act", disabled: W.busy, onclick: swapLink}, [W.busy && !W.up ? "…" : "Скачать"])]));
+  function castDraft(sw) {
+    const W = S.swap;
+    if (W.cast?.id !== sw.id) W.cast = {id: sw.id, edits: new Map(), errors: new Map()};
+    return W.cast;
+  }
+  function castResource(sw, actor) {
+    return "/swap/" + sw.id + (actor ? "/actors/" + encodeURIComponent(actor.id) : "/background");
+  }
+  function setSwapMode(sw, mode, count = 1) {
+    return swapAct(async () => {
+      if ((mode === "cast") !== (sw.subject?.mode === "cast")) {
+        if (sw.subject && !(await confirmDialog("Сменить режим? Текущие настройки героев и фона будут удалены."))) return;
+        swapSet(await api("/swap/" + sw.id + "/subject-mode", {method:"POST", body:{mode}}));
+        Object.assign(S.swap, {cast:null, consent:false, text:"", previewId:null, photoErrors:[]});
+      }
+      if (mode === "cast") {
+        for (let i = S.swap.cur.subject.actors.length; i < count; i++) {
+          swapSet(await api("/swap/" + sw.id + "/actors", {method:"POST", body:{}}));
+        }
+      }
+    });
+  }
+  function keepOneCastActor(sw) {
+    return swapAct(async () => {
+      if (!(await confirmDialog("Оставить первого героя? Настройки и фото остальных героев будут удалены."))) return;
+      const draft = castDraft(sw);
+      for (const actor of sw.subject.actors.slice(1).reverse()) {
+        swapSet(await api(castResource(sw, actor), {method:"DELETE"}));
+        draft.edits.delete(actor.id); draft.errors.delete(actor.id);
+        S.swap.consent = false;
+      }
+    });
+  }
+  function openCastPhotoPicker(target) {
+    castPhotoTarget = target;
+    swapPhotoPicker.multiple = !!target.actor;
+    swapPhotoPicker.click();
+  }
+  async function uploadCastPhotos(target, files) {
+    const W = S.swap, sw = W.cur;
+    const actor = sw?.subject?.actors?.find(a => a.id === target.actor?.id);
+    if (sw?.id !== target.sid || sw.status !== "draft" || sw.subject?.mode !== "cast" || W.busy || target.actor && !actor) return;
+    const max = actor ? (sw.limits.max_actor_photos || 2) - actor.photos.filter(p => p.available !== false).length : 1;
+    if (files.length > max) { toast(max ? "Для этого слота можно выбрать до " + max + " фото." : "Все фотослоты заняты."); return; }
+    const draft = castDraft(sw), key = actor?.id || "background", path = castResource(sw, actor) + "/photo";
+    W.busy = true;
+    draft.errors.delete(key);
+    try {
+      for (const [index, file] of files.entries()) {
+        W.up = {name:file.name, pct:0};
+        if (swapOnScreen()) render();
+        try {
+          if (!file.size || file.size > sw.limits.photo_mb * 1024 * 1024) {
+            throw {status:400, message:"Нужен файл изображения до " + sw.limits.photo_mb + " МБ."};
+          }
+          const digest = DEMO ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())),
+            n => n.toString(16).padStart(2, "0")).join("") : null;
+          const result = await sendSwapFile(path + "?name=" + encodeURIComponent(file.name), file, {file,digest});
+          if (W.cur?.id === sw.id) { swapSet(result); W.consent = false; }
+        } catch (e) {
+          if (e.status === 401) { showAuth(); return; }
+          draft.errors.set(key, {file:file.name, message:e.message || "Ошибка загрузки",
+            retry:(!e.status || e.status >= 500 || e.status === 429) ? files.slice(index) : null});
+          break;
+        }
+      }
+    } finally { W.busy = false; W.up = null; if (swapOnScreen()) render(); }
+  }
+  function castEditFields(sw, item, actor) {
+    const W = S.swap, draft = castDraft(sw), key = actor?.id || "background";
+    const values = () => draft.edits.get(key) || {};
+    const save = h("button", {type:"button", class:"act", disabled:W.busy || !draft.edits.has(key), onclick:() => swapAct(async () => {
+      swapSet(await api(castResource(sw, actor), {method:"PATCH", body:values()}));
+      draft.edits.delete(key);
+      W.consent = false;
+    })}, ["Сохранить описание"]);
+    function field(name, label, placeholder, maxlength) {
+      const el = keepInput(h("textarea", {rows:2, placeholder, maxlength, disabled:W.busy}));
+      const original = item[name] || "";
+      el.value = values()[name] ?? original;
+      el.addEventListener("input", () => {
+        const edits = {...values()};
+        if (el.value.trim() === original) delete edits[name];
+        else edits[name] = el.value;
+        if (Object.keys(edits).length) draft.edits.set(key, edits);
+        else draft.edits.delete(key);
+        save.disabled = W.busy || !draft.edits.has(key);
+        const active = !!sw.can.go && !W.busy && !draft.edits.size;
+        if (BTN.main && BTN.main.active !== active) {
+          BTN.main.active = active;
+          applyButtons($("#view"));
+        }
+      });
+      return h("label", {class:"cast-field"}, [label, el]);
     }
-    box.appendChild(section("1. Ролик", srcKids));
-    // 2. кого вставить
-    const subKids = [];
+    return [
+      actor ? field("source", "Кого заменить в ролике", "Например, человек слева в зелёной куртке", 240) : null,
+      actor ? field("description", "На кого заменить · описание", "Например, рыжий кот. Добавь детали внешности, одежды или другие пожелания.", 500)
+        : field("description", "Описание нового фона", "Например, ночной город с тёплыми огнями", 500),
+      save
+    ];
+  }
+  function castPhotos(sw, photos, actor) {
+    const W = S.swap, draft = castDraft(sw), key = actor?.id || "background";
+    const target = {sid:sw.id, actor}, max = actor ? sw.limits.max_actor_photos || 2 : 1;
+    const error = draft.errors.get(key);
+    const restore = actor && photos.length >= max && photos.some(p => p.available === false);
+    const cards = photos.map((photo, i) => {
+      const label = actor ? (i === 0 ? "Основное фото" : "Дополнительное фото") : "Фото фона";
+      const previewKey = key + ":" + photo.id;
+      return h("div", {class:"hero-photo"}, [
+        h("button", {type:"button", class:"hero-thumb", "aria-label":"Посмотреть " + label.toLowerCase(), disabled:!photo.preview,
+          onclick:() => { W.previewId = W.previewId === previewKey ? null : previewKey; render(); }},
+          photo.preview ? h("img", {src:photo.preview, alt:photo.name || label}) : label),
+        h("small", null, photo.available === false ? "Файл устарел. Добавь заново." : label),
+        h("button", {class:"act", type:"button", disabled:W.busy, "aria-label":"Удалить " + label.toLowerCase(), onclick:() => swapAct(async () => {
+          swapSet(await api(castResource(sw, actor) + "/photo?photo_id=" + encodeURIComponent(photo.id), {method:"DELETE"}));
+          W.consent = false; W.previewId = null;
+        })}, "Удалить")
+      ]);
+    });
+    const selected = photos.find(p => key + ":" + p.id === W.previewId);
+    return [
+      cards.length ? h("div", {class:"hero-photos"}, cards) : null,
+      selected?.preview ? h("div", {class:"hero-detail"}, [
+        h("img", {src:selected.preview, alt:selected.name || "Фото"}),
+        h("button", {class:"act", onclick:() => { W.previewId = null; render(); }}, "Закрыть фото")
+      ]) : null,
+      (!actor || restore || photos.length < max) ? h("button", {class:"act", type:"button", disabled:W.busy, onclick:() => openCastPhotoPicker(target)},
+        actor ? (restore ? "Восстановить фото" : photos.length ? "Добавить дополнительное фото" : "Добавить основное фото")
+          : (photos.length ? "Заменить фото фона" : "Загрузить фото фона")) : null,
+      error ? row(error.file, error.message, h("div", {class:"chips"}, [
+        error.retry ? h("button", {class:"act", disabled:W.busy, onclick:() => uploadCastPhotos(target, error.retry)}, "Повторить") : null,
+        h("button", {class:"act", disabled:W.busy, onclick:() => { draft.errors.delete(key); render(); }}, "Скрыть")
+      ])) : null
+    ];
+  }
+  function renderCastFields(sw) {
+    const W = S.swap, {actors, background} = sw.subject;
+    const max = sw.limits.max_actors || 4;
+    return [
+      h("p", {class:"hint"}, "Для каждой роли укажи, кого заменить в исходном видео. Добавь описание нового героя или его фото."),
+      actors.map((actor, index) => h("div", {class:"cast-slot"}, [
+        h("h3", null, "Герой " + (index + 1)),
+        castEditFields(sw, actor, actor),
+        h("h4", null, "На кого заменить · фото"),
+        castPhotos(sw, actor.photos, actor),
+        h("button", {class:"act", disabled:W.busy, onclick:() => swapAct(async () => {
+          if (!(await confirmDialog("Удалить героя " + (index + 1) + " и его фото?"))) return;
+          swapSet(await api(castResource(sw, actor), {method:"DELETE"}));
+          const draft = castDraft(sw);
+          draft.edits.delete(actor.id); draft.errors.delete(actor.id);
+          W.consent = false;
+        })}, "Удалить героя")
+      ])),
+      h("button", {class:"act primary", disabled:W.busy || actors.length >= max, onclick:() => swapAct(async () => {
+        swapSet(await api("/swap/" + sw.id + "/actors", {method:"POST", body:{}}));
+      })}, "Добавить героя · " + actors.length + "/" + max),
+      h("div", {class:"cast-slot"}, [
+        h("h3", null, "Фон · по желанию"),
+        castEditFields(sw, background),
+        h("h4", null, "Фото фона"),
+        h("p", {class:"hint"}, "Загрузи фото от 1080 пикселей по короткой стороне. Подойдёт референс в 4K. По описанию создаётся референс в 4K. Готовое видео — 1080p."),
+        castPhotos(sw, background.photo ? [background.photo] : [])
+      ])
+    ];
+  }
+  function renderSingleSwapFields(sw) {
+    const W = S.swap, sub = sw.subject, lim = sw.limits || {}, subKids = [];
     if (sub) subKids.push(h("p", null, ["✅ " + swapWho(sub)]));
     const who = keepInput(h("input", {type: "text", placeholder: "животное: капибара, енот, рыжий кот", value: W.text || "", maxlength: "80", autocomplete: "off"}));
     who.addEventListener("input", () => { W.text = who.value; });
@@ -1431,7 +1590,11 @@
       ]));
     }
     const failures = W.photoDraft === sw.id ? W.photoErrors || [] : [];
-    subKids.push(h("button", {class:"act",disabled:W.busy || (photos.length >= max && photos.every(p=>p.available !== false)) || failures.some(e=>e.remaining),onclick:()=>swapPhotoPicker.click()},
+    subKids.push(h("button", {class:"act",disabled:W.busy || (photos.length >= max && photos.every(p=>p.available !== false)) || failures.some(e=>e.remaining),onclick:()=>{
+      castPhotoTarget = null;
+      swapPhotoPicker.multiple = true;
+      swapPhotoPicker.click();
+    }},
       [(photos.length ? "Добавить фото" : "Выбрать фото") + " · " + photos.length + "/" + max]));
     for (const error of failures) {
       const actions = h("div",{class:"chips"});
@@ -1442,25 +1605,61 @@
       const pending = error.remaining?.length > 1 ? " В очереди: " + error.remaining.length + "." : "";
       subKids.push(row(error.file.name,error.message + pending,actions));
     }
+    return subKids;
+  }
+  function renderSwapDraft(sw) {
+    const W = S.swap, box = h("div"), src = sw.source, sub = sw.subject, lim = sw.limits || {};
+    const cast = sub?.mode === "cast";
+    const paid = sw.paid_credits !== undefined ? sw.paid_credits : paidCredits();
+    // 1. ролик
+    const srcKids = [];
+    if (src) srcKids.push(row((src.name ? shortName(src.name) : "ролик по ссылке"), mmss(src.duration) + (src.w && src.h ? " · " + src.w + "×" + src.h : ""),
+      h("button", {class: "act", disabled: W.busy, onclick: () => swapVideoPicker.click()}, ["Заменить"])));
+    else {
+      srcKids.push(h("p", {class: "hint"}, ["Ролик от " + Math.round(lim.min_s || 3) + " до " + Math.round(lim.max_s || 30) + " секунд."]));
+      srcKids.push(h("div", {class: "chips"}, [h("button", {class: "act primary", disabled: W.busy, onclick: () => swapVideoPicker.click()}, ["➕ Выбрать видео"])]));
+      const input = keepInput(h("input", {type: "url", inputmode: "url", placeholder: "или ссылка на ролик", value: W.link || "", autocomplete: "off"}));
+      input.addEventListener("input", () => { W.link = input.value; });
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); swapLink(); } });
+      srcKids.push(h("div", {class: "field inline"}, [input, h("button", {class: "act", disabled: W.busy, onclick: swapLink}, [W.busy && !W.up ? "…" : "Скачать"])]));
+    }
+    box.appendChild(section("1. Ролик", srcKids));
+    const subKids = [];
+    if (lim.max_actors) {
+      const multiple = cast && sub.actors.length > 1;
+      subKids.push(h("div", {class:"segc", role:"group", "aria-label":"Режим замены"}, [
+        h("button", {"aria-pressed":String(!multiple), disabled:W.busy, onclick:() => { if (multiple) keepOneCastActor(sw); }}, "Один герой"),
+        h("button", {"aria-pressed":String(multiple), disabled:W.busy, onclick:() => { if (!multiple) setSwapMode(sw, "cast", 2); }}, "Два и более")
+      ]));
+      if (!cast) subKids.push(h("button", {class:"act cast-options", disabled:W.busy, onclick:() => setSwapMode(sw, "cast")}, "Настроить героя и фон"));
+    }
+    if (cast) subKids.push(renderCastFields(sw),
+      h("button", {class:"act cast-options", disabled:W.busy, onclick:() => setSwapMode(sw, "single")}, "К простой замене"));
+    else subKids.push(renderSingleSwapFields(sw));
     if (sw.needs_consent) subKids.push(row("Это я или у меня есть разрешение", "на фото человек — без согласия не запускаю",
       swapToggle(W.consent, "Согласие на использование внешности", () => { W.consent = !W.consent; haptic(); render(); })));
-    box.appendChild(section("2. Кого вставить", subKids));
+    box.appendChild(section("2. Герои" + (cast ? " и фон" : ""), subKids));
     if (W.up) box.appendChild(section("Загрузка", [h("div", {class: "up swap"}, [h("div", null, [shortName(W.up.name)]), h("div", {class: "bar"}, [h("i", {style: "width:" + Math.round((W.up.pct || 0) * 100) + "%"})])])]));
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
     if (sw.prices) {
-      const q = sw.quality || "pro", pick = (v) => async () => {
+      const q = sw.quality || "pro", qualities = sw.qualities || ["pro", "lite"];
+      const titles = {pro:"Точное · Kling", lite:"Быстрое", magi:"MAGI"};
+      const pick = (v) => async () => {
         if (W.busy || q === v) return;
         W.busy = true; haptic(); render();
         try { swapSet(await api("/swap/" + sw.id + "/quality", {method: "POST", body: {quality: v}})); } catch (e) { handleError(e); }
         finally { W.busy = false; if (swapOnScreen()) render(); }
       };
       box.appendChild(section("3. Качество", [
-        h("div", {class: "chips"}, [
-          h("button", {class: "chip", "aria-pressed": String(q === "pro"), disabled: W.busy, onclick: pick("pro")}, ["Точное · " + sw.prices.pro + " кр./с"]),
-          h("button", {class: "chip", "aria-pressed": String(q === "lite"), disabled: W.busy, onclick: pick("lite")}, ["Быстрое · " + sw.prices.lite + " кр./с"])]),
-        h("p", {class: "hint"}, [q === "lite"
-          ? "Быстрое: герой, место и звук те же, губы идут под оригинальную речь, но движения повторяются по смыслу, а не кадр в кадр. Готово за 5–10 минут."
-          : "Точное: тот же ролик кадр в кадр — движения, мимика и губы как в оригинале. Готово за 10–20 минут."])]));
+        h("div", {class: "chips"}, qualities.map(v => h("button", {class: "chip", "aria-pressed": String(q === v), disabled: W.busy, onclick: pick(v)},
+          [titles[v] + " · " + sw.prices[v] + " кр./с"]))),
+        h("p", {class:"hint"}, q === "magi"
+          ? "MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
+          : q === "lite"
+            ? "Быстрое: герой, место и звук те же, губы идут под оригинальную речь, но движения повторяются по смыслу, а не кадр в кадр. Готово за 5–10 минут."
+            : cast
+              ? "Kling сохраняет исходные склейки и звук. Перед генерацией видео проверяются образы героев и их соответствие ролям."
+              : "Точное: тот же ролик кадр в кадр — движения, мимика и губы как в оригинале. Готово за 10–20 минут.")]));
     }
     // цена
     if (sw.cost !== null && sw.cost !== undefined) box.appendChild(section("Цена", [h("p", null, [plural(sw.cost, "кредит", "кредита", "кредитов") +
@@ -1468,7 +1667,7 @@
       h("p", {class: "hint"}, ["Занимает " + (sw.quality === "lite" ? "5–10" : "10–20") + " минут. Готовый ролик придёт в чат с ботом."]),
       h("p", {class: paid < sw.cost ? "warn" : "hint"}, ["Доступно для замены: " + paid + " кр."]),
       paid < sw.cost ? h("div", {class: "acts"}, [h("button", {class: "act primary", onclick: () => { S.profile.packsOpen = true; S.card = null; go("profile"); }}, ["⭐ Купить кредиты"])]) : null]));
-    setButtons({text: "✨ Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""), active: !!sw.can.go && !W.busy, onClick: swapGo},
+    setButtons({text: "✨ Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""), active: !!sw.can.go && !W.busy && !(cast && castDraft(sw).edits.size), onClick: swapGo},
       {text: "Отмена", active: !W.busy, onClick: swapCancel});
     return box;
   }
@@ -1589,8 +1788,8 @@
       root.appendChild(head());
       root.appendChild(h("section", {class: "generation-intro"}, [
         icon("generation"),
-        h("h2", null, ["Замени героя в видео"]),
-        h("p", null, ["Добавь ролик и опиши нового героя или загрузи его фото. Результат сохранит звук исходного видео."]),
+        h("h2", null, ["Замени героев в видео"]),
+        h("p", null, ["Добавь ролик. Для каждого героя можно дать описание или загрузить фото. При желании замени и фон."]),
         h("button", {class: "act primary", disabled: W.busy, onclick: swapNew}, ["Создать видео"])
       ]));
     } else if (sw.status === "draft") { root.appendChild(head("черновик")); root.appendChild(renderSwapDraft(sw)); }
