@@ -1643,7 +1643,7 @@
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
     if (sw.prices) {
       const q = sw.quality || "pro", qualities = sw.qualities || ["pro", "lite"];
-      const titles = {pro:"Точное · Kling", lite:"Быстрое", magi:"MAGI"};
+      const titles = {pro:"Точное · Kling", lite:"Быстрое", magi:"MAGI-2"};
       const pick = (v) => async () => {
         if (W.busy || q === v) return;
         W.busy = true; haptic(); render();
@@ -1654,7 +1654,7 @@
         h("div", {class: "chips"}, qualities.map(v => h("button", {class: "chip", "aria-pressed": String(q === v), disabled: W.busy, onclick: pick(v)},
           [titles[v] + " · " + sw.prices[v] + " кр./с"]))),
         h("p", {class:"hint"}, q === "magi"
-          ? "MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
+          ? "Если кредитов MAGI-2 не хватит, продолжит Kling по той же цене. MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
           : q === "lite"
             ? "Быстрое: герой, место и звук те же, губы идут под оригинальную речь, но движения повторяются по смыслу, а не кадр в кадр. Готово за 5–10 минут."
             : cast
