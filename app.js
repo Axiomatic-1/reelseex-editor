@@ -2098,6 +2098,29 @@
   }
 
   // ---------- Профиль ----------
+  function trialPromoEntry() {
+    const lang = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || navigator.language || "ru";
+    const ru = /^ru/i.test(lang);
+    const label = ru ? "Промокод или личная ссылка" : "Promo code or personal invite";
+    const field = keepInput(h("input", {type: "text", "aria-label": label, placeholder: label,
+      maxlength: 200, autocomplete: "off", spellcheck: "false"}));
+    const open = (event) => {
+      event.preventDefault();
+      const value = field.value.trim();
+      if (/^reels$/i.test(value)) { openBot("reels"); return; }
+      try {
+        const link = new URL(value);
+        const invite = link.searchParams.get("start") || "";
+        if (link.origin === "https://t.me" && link.pathname.toLowerCase() === "/" + BOT.toLowerCase()
+            && /^reels_[A-Za-z0-9_-]{8,56}$/.test(invite)) { openBot(invite); return; }
+      } catch (e) { /* A plain code is also valid input. */ }
+      toast(ru ? "Проверь промокод или вставь личную ссылку из сообщения редакции." :
+        "Check the code or paste your personal invite from our message.");
+    };
+    return section(ru ? "Промокод" : "Promo code", h("form", {onsubmit: open}, [
+      field, h("button", {type: "submit", class: "act"}, [ru ? "Открыть в боте" : "Open in bot"])
+    ]));
+  }
   function renderProfileTab() {
     const me = S.me, P = S.profile, root = h("div");
     if (!P.fresh) { P.fresh = true; reloadMe(); }
@@ -2113,6 +2136,7 @@
       h("div", {class: "acts"}, [h("button", {class: "act", onclick: () => { P.ledgerOpen = !P.ledgerOpen; haptic(); if (P.ledgerOpen && P.ledger === undefined) loadLedger(); render(); }}, [P.ledgerOpen ? "Скрыть историю" : "История списаний"])]),
       P.ledgerOpen ? renderLedger() : null
     ]));
+    if (!DEMO) root.appendChild(trialPromoEntry());
     // ниша
     root.appendChild(section("Ниша", row(me.niche ? me.niche.title : "не выбрана", me.niche && me.niche.custom ? "своя ниша" : "по ней собираю тренды и подборки",
       h("button", {class: "act", onclick: () => openCard({type: "niche"})}, ["Сменить"]))));
