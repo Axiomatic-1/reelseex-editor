@@ -587,6 +587,10 @@
   }
   function renderCard(card) {
     switch (card.type) {
+      case "anime": return (card.panel ||= window.openAnimePanel({
+        h, api, demo: DEMO, confirm: confirmDialog,
+        onClose: (cleanup) => { card.back = cleanup; card.cleanup = cleanup; },
+      }));
       case "color": return (card.panel ||= window.openColorPanel({
         h, demo: DEMO,
         send: (path, body, signal) => fetch(API + path, {
@@ -1786,6 +1790,11 @@
 
   function renderSwapCard(card = {}) {
     const W = S.swap, root = h("div");
+    if (!card.id) root.appendChild(h("button", {class: "color-entry", onclick: () => openCard({type: "anime"})}, [
+      h("span", {class: "color-entry-icon", "aria-hidden": "true"}, ["✦"]),
+      h("span", null, [h("strong", null, ["Аниме по описанию"]), h("small", null, ["Выбери стиль и придумай сцену"])]),
+      h("span", {"aria-hidden": "true"}, ["›"]),
+    ]));
     const head = (sub) => h("div", {class: "top generation-top"}, [h("div", null, [h("h1", null, ["Генерация"]), sub ? h("div", {class: "sub"}, [sub]) : null]), creditsBadge()]);
     if (!card.id && W.historyId) {
       W.historyId = null; W.cur = undefined; W.error = null;
