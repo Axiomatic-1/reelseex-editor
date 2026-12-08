@@ -498,6 +498,7 @@
   function go(tab, card) {
     if (S.tab === tab && !card && !S.card) { window.scrollTo(0, 0); return; }
     S.scroll[S.tab + (S.card ? ":card" : "")] = window.scrollY;
+    if (S.card?.cleanup) S.card.cleanup();
     S.tab = tab; S.card = card || null; S.montage.picker = null; spStop();
     if (tab === "profile") S.profile.fresh = false;
     stopPolls();
@@ -586,6 +587,14 @@
   }
   function renderCard(card) {
     switch (card.type) {
+      case "color": return (card.panel ||= window.openColorPanel({
+        h, demo: DEMO,
+        send: (path, body, signal) => fetch(API + path, {
+          method: "POST", body, signal,
+          headers: {Authorization: "tma " + tg.initData, "Content-Type": "application/octet-stream"},
+        }),
+        onClose: (cleanup) => { card.back = cleanup; card.cleanup = cleanup; },
+      }));
       case "sound": return renderSoundCard(card);
       case "video": return renderVideoCard(card);
       case "montage": return renderMontageCard(card);
@@ -698,6 +707,11 @@
   // ---------- Монтаж ----------
   function renderMontageTab() {
     const M = S.montage, root = h("div");
+    root.appendChild(h("button", {class: "color-entry", onclick: () => openCard({type: "color"})}, [
+      h("span", {class: "color-entry-icon", "aria-hidden": "true"}, ["◐"]),
+      h("span", null, [h("strong", null, ["Цвет по референсу"]), h("small", null, ["Кинонаборы и свой кадр"])]),
+      h("span", {"aria-hidden": "true"}, ["›"]),
+    ]));
     if (M.cur === undefined) {
       if (!M.loading) loadCurrent(false);
       root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Монтаж"]), h("div", {class: "sub"}, ["загружаю…"])])]));

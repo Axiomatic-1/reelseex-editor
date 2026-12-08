@@ -1,0 +1,22 @@
+.color-entry{display:flex;width:100%;gap:12px;align-items:center;text-align:left;padding:14px;margin:0 0 16px;border:1px solid #5b778a77;border-radius:18px;background:linear-gradient(115deg,#103032,#131f2e);color:#eaf7ff}
+.color-entry strong,.color-entry small{display:block}.color-entry small{color:#abcbd7;margin-top:3px}.color-entry>span:last-child{margin-left:auto;font-size:24px}.color-entry-icon{font-size:25px;color:#93ffd6}
+.color-panel{display:grid;gap:14px;padding-bottom:24px}.color-panel h1{margin:0}.color-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.color-look{display:flex;flex-direction:column;text-align:left;overflow:hidden;padding:0 0 11px;background:#1a222e;color:#eef6fa;border:2px solid transparent;border-radius:15px;min-width:0}
+.color-look[aria-pressed=true]{border-color:#9ff4da}.color-look img{width:100%;aspect-ratio:3/2;object-fit:cover;background:#31434d}
+.color-look strong,.color-look small{margin:7px 9px 0}.color-look small,.color-upload small{opacity:.72}
+.color-upload{display:grid;gap:6px;border:1px solid #8195a766;border-radius:14px;padding:12px}.color-upload input{max-width:100%;font-size:14px}
+.color-comparison:not([hidden]){position:relative;display:grid;place-items:center;overflow:hidden;border-radius:15px;background:#080e16}
+.color-comparison img{display:block;width:100%;height:auto;max-height:420px;object-fit:contain;grid-area:1/1}
+.color-comparison .color-after:not([hidden]){clip-path:inset(0 0 0 var(--split,50%))}
+.color-comparison .color-after[hidden],.color-comparison.single .color-after-tag{display:none}
+.color-before-tag,.color-after-tag{position:absolute;top:10px;background:#0b141ade;color:white;padding:3px 8px;border-radius:6px}
+.color-before-tag{left:10px}.color-after-tag{right:10px}
+.color-strength{display:grid;grid-template-columns:1fr auto;gap:8px}.color-strength input{grid-column:1/-1}
+.color-panel input[type=range]{width:100%;accent-color:#7ac8ae}
+.color-actions,.color-result{display:flex;gap:10px;flex-wrap:wrap}
+.color-result video{width:100%;max-height:420px;background:#080e16;border-radius:15px}
+.color-upload input::file-selector-button{border:0;border-radius:8px;padding:7px 10px;margin-right:8px;background:#22433f;color:#e6fff7}
+.color-panel .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:9px 13px;border:1px solid #799a91;border-radius:11px;text-decoration:none}
+.color-panel .btn.primary{background:#a7f1d8;color:#142a25;border-color:transparent;font-weight:650}
+.color-panel .btn.secondary{background:#203d39;color:#effbf7;border-color:transparent}
+.color-panel .btn:disabled{opacity:.45}
