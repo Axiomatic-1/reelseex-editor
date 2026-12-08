@@ -21,3 +21,7 @@
 .color-panel .btn.secondary{background:#203d39;color:#effbf7;border-color:transparent}
 .color-panel .btn:disabled{opacity:.45}
 .anime-panel{display:grid;gap:12px}.anime-panel h1,.anime-panel h2,.anime-panel p{margin:0}.anime-panel label{font-weight:650}.anime-panel textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #5b778a77;border-radius:12px;background:var(--card);color:var(--fg);font:inherit;resize:vertical}.anime-note{font-size:.875rem;opacity:.82}.anime-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.anime-prices button{padding:10px;border:1px solid #5b778a77;border-radius:12px;background:transparent;color:inherit;font:inherit}.anime-prices button[aria-pressed=true]{border-color:#58a991;background:#58a99126}
+.anime-preview{box-sizing:border-box;width:min(92vw,480px);max-height:90vh;max-height:90dvh;padding:14px;border:1px solid #5b778a77;border-radius:18px;background:var(--card);color:var(--fg)}
+.anime-preview[open]{display:grid;gap:10px}
+.anime-preview::backdrop{background:#050a14bd}
+.anime-preview img{display:block;width:100%;height:auto;max-height:58vh;max-height:58dvh;object-fit:contain;border-radius:12px;background:#1a222e}

@@ -14,15 +14,38 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
   const launch = h("button", {class: "act primary", onclick: submit}, ["Создать ролик"]);
   const info = h("p", {role: "status", class: "anime-note"});
   const history = h("div");
+  const previewTitle = h("h2", {id: "anime-preview-title"});
+  const previewImage = h("img");
+  const previewDescription = h("p", {class: "anime-note"});
+  const preview = h("dialog", {class: "anime-preview", "aria-labelledby": previewTitle.id}, [
+    previewTitle, previewImage, previewDescription,
+    h("button", {type: "button", class: "act primary", autofocus: true, onclick: () => preview.close()}, ["Продолжить"]),
+  ]);
+  preview.addEventListener("close", () => {
+    if (!closed) document.getElementById("anime-style-" + style)?.focus({preventScroll: true});
+  });
+
+  function showStyle(item, imageUrl) {
+    style = item.id;
+    previewTitle.textContent = item.title;
+    previewImage.src = imageUrl;
+    previewImage.alt = "Пример стиля «" + item.title + "»";
+    previewDescription.textContent = item.description;
+    paint();
+    preview.showModal();
+  }
 
   function paint() {
     if (closed) return;
     if (catalog) {
-      styles.replaceChildren(...catalog.styles.map((item) => h("button", {
-        class: "color-look", "aria-pressed": String(style === item.id), disabled: busy,
-        onclick: () => { style = item.id; paint(); },
-      }, [h("img", {src: "./assets/anime/" + item.id + ".jpg", alt: ""}),
-        h("strong", null, [item.title]), h("small", null, [item.description])])));
+      styles.replaceChildren(...catalog.styles.map((item) => {
+        const imageUrl = "./assets/anime/" + item.id + ".jpg";
+        return h("button", {
+          id: "anime-style-" + item.id, class: "color-look", "aria-pressed": String(style === item.id),
+          "aria-haspopup": "dialog", disabled: busy, onclick: () => showStyle(item, imageUrl),
+        }, [h("img", {src: imageUrl, alt: ""}), h("strong", null, [item.title]),
+          h("small", null, [item.description])]);
+      }));
       prices.replaceChildren(...catalog.prices.map((tier) => h("button", {
         "aria-pressed": String(seconds === tier.seconds), disabled: busy,
         onclick: () => { seconds = tier.seconds; paint(); },
@@ -94,9 +117,13 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
   panel.append(h("h1", null, ["Аниме по описанию"]),
     h("p", {class: "anime-note"}, [demo ? "Генерация доступна в Telegram." : "Вертикальный ролик 9:16 со звуком. Готовое видео придёт в бот."]));
   if (demo) return panel;
-  panel.append(styles, h("label", {for: "anime-prompt"}, ["Сцена и реплики"]), prompt, prices, balance, launch, info, history);
+  panel.append(styles, preview, h("label", {for: "anime-prompt"}, ["Сцена и реплики"]), prompt, prices, balance, launch, info, history);
   prompt.addEventListener("input", paint);
-  onClose(() => { closed = true; clearTimeout(timer); });
+  onClose(() => {
+    closed = true;
+    if (preview.open) preview.close();
+    clearTimeout(timer);
+  });
   paint();
   void refresh();
   return panel;
