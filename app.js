@@ -1380,6 +1380,11 @@
   function swapSubject() {
     const W = S.swap, text = (W.text || "").trim();
     if (text.length < 2) { toast("Напиши, кого вставить: например, «капибара»"); return; }
+    if (/(?:^|\s)(?:замени|заменить|поменяй|всех|обоих|обеих|двух|троих|четверых|нескольких)(?=\s|$)|→|->/iu.test(text)) {
+      if (!W.cur.source) { toast("Сначала добавь исходное видео"); return; }
+      toast("Для нескольких героев выбери «Описать замену нескольких в чате».");
+      return;
+    }
     return swapAct(async () => {
       if (W.cur.subject?.mode === "photo" && !(await confirmDialog("Заменить загруженные фото подбором по названию?"))) return;
       W.photoErrors = []; W.previewId = null;
@@ -1421,28 +1426,15 @@
   function castResource(sw, actor) {
     return "/swap/" + sw.id + (actor ? "/actors/" + encodeURIComponent(actor.id) : "/background");
   }
-  function setSwapMode(sw, mode, count = 1) {
+  function setSwapMode(sw, mode) {
     return swapAct(async () => {
       if ((mode === "cast") !== (sw.subject?.mode === "cast")) {
         if (sw.subject && !(await confirmDialog("Сменить режим? Текущие настройки героев и фона будут удалены."))) return;
         swapSet(await api("/swap/" + sw.id + "/subject-mode", {method:"POST", body:{mode}}));
         Object.assign(S.swap, {cast:null, consent:false, text:"", previewId:null, photoErrors:[]});
       }
-      if (mode === "cast") {
-        for (let i = S.swap.cur.subject.actors.length; i < count; i++) {
-          swapSet(await api("/swap/" + sw.id + "/actors", {method:"POST", body:{}}));
-        }
-      }
-    });
-  }
-  function keepOneCastActor(sw) {
-    return swapAct(async () => {
-      if (!(await confirmDialog("Оставить первого героя? Настройки и фото остальных героев будут удалены."))) return;
-      const draft = castDraft(sw);
-      for (const actor of sw.subject.actors.slice(1).reverse()) {
-        swapSet(await api(castResource(sw, actor), {method:"DELETE"}));
-        draft.edits.delete(actor.id); draft.errors.delete(actor.id);
-        S.swap.consent = false;
+      if (mode === "cast" && !S.swap.cur.subject.actors.length) {
+        swapSet(await api("/swap/" + sw.id + "/actors", {method:"POST", body:{}}));
       }
     });
   }
@@ -1552,7 +1544,6 @@
   }
   function renderCastFields(sw) {
     const W = S.swap, {actors, background} = sw.subject;
-    const max = sw.limits.max_actors || 4;
     return [
       h("p", {class:"hint"}, "Для каждой роли укажи, кого заменить в исходном видео. Добавь описание нового героя или его фото."),
       actors.map((actor, index) => h("div", {class:"cast-slot"}, [
@@ -1568,9 +1559,6 @@
           W.consent = false;
         })}, "Удалить героя")
       ])),
-      h("button", {class:"act primary", disabled:W.busy || actors.length >= max, onclick:() => swapAct(async () => {
-        swapSet(await api("/swap/" + sw.id + "/actors", {method:"POST", body:{}}));
-      })}, "Добавить героя · " + actors.length + "/" + max),
       h("div", {class:"cast-slot"}, [
         h("h3", null, "Фон · по желанию"),
         castEditFields(sw, background),
@@ -1583,12 +1571,18 @@
   function renderSingleSwapFields(sw) {
     const W = S.swap, sub = sw.subject, lim = sw.limits || {}, subKids = [];
     if (sub) subKids.push(h("p", null, ["✅ " + swapWho(sub)]));
-    const who = keepInput(h("input", {type: "text", placeholder: "животное: капибара, енот, рыжий кот", value: W.text || "", maxlength: "80", autocomplete: "off"}));
+    const who = keepInput(h("input", {type: "text", "aria-label":"На кого заменить", placeholder: "Например, серая крыса", value: W.text || "", maxlength: "80", autocomplete: "off"}));
     who.addEventListener("input", () => { W.text = who.value; });
     who.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); swapSubject(); } });
-    subKids.push(h("div", {class: "field inline"}, [who, h("button", {class: "act primary", disabled: W.busy, onclick: swapSubject}, ["Выбрать"])]));
     const photos = sub?.photos || [], max = lim.max_photos || 4;
-    subKids.push(h("p", {class:"hint"}, ["До " + max + " фото одного героя. Первое — основное. Добавь анфас, профиль или общий план. JPEG, PNG, WebP, HEIC · до " + (lim.photo_mb || 15) + " МБ каждое, от 300 px по короткой стороне."]));
+    const failures = W.photoDraft === sw.id ? W.photoErrors || [] : [];
+    subKids.push(h("button", {class:"act primary",disabled:W.busy || (photos.length >= max && photos.every(p=>p.available !== false)) || failures.some(e=>e.remaining),onclick:()=>{
+      castPhotoTarget = null;
+      swapPhotoPicker.multiple = true;
+      swapPhotoPicker.click();
+    }}, [photos.length ? "Добавить фото · " + photos.length + "/" + max : "Заменить по фото"]));
+    subKids.push(h("div", {class: "field inline"}, [who, h("button", {class: "act", disabled: W.busy, onclick: swapSubject}, ["Выбрать"])]));
+    if (photos.length) subKids.push(h("p", {class:"hint"}, ["До " + max + " фото одного героя. Первое — основное."]));
     if (photos.length) {
       const grid = h("div", {class:"hero-photos"});
       photos.forEach((photo, i) => {
@@ -1607,13 +1601,6 @@
         h("img",{src:selected.preview,alt:selected.name}),h("button",{class:"act",onclick:()=>{W.previewId=null;render();}},"Закрыть фото")
       ]));
     }
-    const failures = W.photoDraft === sw.id ? W.photoErrors || [] : [];
-    subKids.push(h("button", {class:"act",disabled:W.busy || (photos.length >= max && photos.every(p=>p.available !== false)) || failures.some(e=>e.remaining),onclick:()=>{
-      castPhotoTarget = null;
-      swapPhotoPicker.multiple = true;
-      swapPhotoPicker.click();
-    }},
-      [(photos.length ? "Добавить фото" : "Выбрать фото") + " · " + photos.length + "/" + max]));
     for (const error of failures) {
       const actions = h("div",{class:"chips"});
       if (error.remaining) actions.appendChild(h("button",{class:"act",disabled:W.busy,
@@ -1643,20 +1630,16 @@
     }
     box.appendChild(section("1. Ролик", srcKids));
     const subKids = [];
-    if (lim.max_actors) {
-      const multiple = cast && sub.actors.length > 1;
-      subKids.push(h("div", {class:"segc", role:"group", "aria-label":"Режим замены"}, [
-        h("button", {"aria-pressed":String(!multiple), disabled:W.busy, onclick:() => { if (multiple) keepOneCastActor(sw); }}, "Один герой"),
-        h("button", {"aria-pressed":String(multiple), disabled:W.busy, onclick:() => { if (!multiple) setSwapMode(sw, "cast", 2); }}, "Два и более")
-      ]));
-      if (!cast) subKids.push(h("button", {class:"act cast-options", disabled:W.busy, onclick:() => setSwapMode(sw, "cast")}, "Настроить героя и фон"));
-    }
     if (cast) subKids.push(renderCastFields(sw),
       h("button", {class:"act cast-options", disabled:W.busy, onclick:() => setSwapMode(sw, "single")}, "К простой замене"));
     else subKids.push(renderSingleSwapFields(sw));
+    if (src && lim.max_actors && !DEMO) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
+      onclick:() => openBot("swapbrief_" + sw.id)}, "Описать замену нескольких в чате"));
+    if (!cast && lim.max_actors) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
+      onclick:() => setSwapMode(sw, "cast")}, "Настроить героя и фон"));
     if (sw.needs_consent) subKids.push(row("Это я или у меня есть разрешение", "на фото человек — без согласия не запускаю",
       swapToggle(W.consent, "Согласие на использование внешности", () => { W.consent = !W.consent; haptic(); render(); })));
-    box.appendChild(section("2. Герои" + (cast ? " и фон" : ""), subKids));
+    box.appendChild(section(cast ? "2. Герои и фон" : "2. Новый герой", subKids));
     if (W.up) box.appendChild(section("Загрузка", [h("div", {class: "up swap"}, [h("div", null, [shortName(W.up.name)]), h("div", {class: "bar"}, [h("i", {style: "width:" + Math.round((W.up.pct || 0) * 100) + "%"})])])]));
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
     if (sw.prices) {
@@ -1811,9 +1794,9 @@
       root.appendChild(head());
       root.appendChild(h("section", {class: "generation-intro"}, [
         icon("generation"),
-        h("h2", null, ["Замени героев в видео"]),
-        h("p", null, ["Добавь ролик. Для каждого героя можно дать описание или загрузить фото. При желании замени и фон."]),
-        h("button", {class: "act primary", disabled: W.busy, onclick: swapNew}, ["Создать видео"])
+        h("h2", null, ["Замени героя в видео"]),
+        h("p", null, ["Добавь ролик и выбери нового героя по фото или описанию. Замену нескольких можно описать в чате."]),
+        h("button", {class: "act primary", disabled: W.busy, onclick: swapNew}, ["Создать замену"])
       ]));
     } else if (sw.status === "draft") { root.appendChild(head("черновик")); root.appendChild(renderSwapDraft(sw)); }
     else { root.appendChild(head(SWAP_STATUS[sw.status] || sw.status)); root.appendChild(renderSwapState(sw)); }
