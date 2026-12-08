@@ -39,7 +39,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
     if (closed) return;
     if (catalog) {
       styles.replaceChildren(...catalog.styles.map((item) => {
-        const imageUrl = "./assets/anime/" + item.id + ".jpg";
+        const imageUrl = "./assets/anime/" + item.id + ".jpg?v=2";
         return h("button", {
           id: "anime-style-" + item.id, class: "color-look", "aria-pressed": String(style === item.id),
           "aria-haspopup": "dialog", disabled: busy, onclick: () => showStyle(item, imageUrl),
