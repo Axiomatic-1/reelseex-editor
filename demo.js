@@ -511,7 +511,7 @@
   });
 
   // ---------- замена героя (§3.7): черновик → ролик → кого вставить → go → queued → running → done за ~6 с ----------
-  const SWAP_PRICE = 17, SWAP_LIMITS = {min_s: 3, max_s: 30, upload_mb: 200, photo_mb: 15, max_photos: 4, max_actors: 4, max_actor_photos: 2};
+  const SWAP_PRICE = 17, SWAP_LIMITS = {min_s: 3, max_s: 30, upload_mb: 200, photo_mb: 15, max_photos: 4, max_actors: null, max_actor_photos: 2};
   const swaps = {};
   const SWAP_PRICE_LITE = 6;
   let swapSeq = 0;
@@ -656,7 +656,6 @@
   });
   on("POST", /^\/swap\/(\d+)\/actors$/, ([id], q, b) => {
     const x = castSwap(id);
-    if (x.subject.actors.length >= SWAP_LIMITS.max_actors) throw err(400, "bad_request", "Можно добавить до 4 героев.");
     x.subject.actors.push({id:String(++actorSeq), source:(b.source || "").trim(), description:(b.description || "").trim(), photos:[]});
     return updateSwap(x);
   });

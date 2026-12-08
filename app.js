@@ -1633,9 +1633,9 @@
     if (cast) subKids.push(renderCastFields(sw),
       h("button", {class:"act cast-options", disabled:W.busy, onclick:() => setSwapMode(sw, "single")}, "К простой замене"));
     else subKids.push(renderSingleSwapFields(sw));
-    if (src && lim.max_actors && !DEMO) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
+    if (src && !DEMO) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
       onclick:() => openBot("swapbrief_" + sw.id)}, "Описать замену нескольких в чате"));
-    if (!cast && lim.max_actors) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
+    if (!cast) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
       onclick:() => setSwapMode(sw, "cast")}, "Настроить героя и фон"));
     if (sw.needs_consent) subKids.push(row("Это я или у меня есть разрешение", "на фото человек — без согласия не запускаю",
       swapToggle(W.consent, "Согласие на использование внешности", () => { W.consent = !W.consent; haptic(); render(); })));
@@ -1668,7 +1668,7 @@
       h("p", {class: "hint"}, ["Занимает " + (sw.quality === "lite" ? "5–10" : "10–20") + " минут. Готовый ролик придёт в чат с ботом."]),
       h("p", {class: paid < sw.cost ? "warn" : "hint"}, ["Доступно для замены: " + paid + " кр."]),
       paid < sw.cost ? h("div", {class: "acts"}, [h("button", {class: "act primary", onclick: () => { S.profile.packsOpen = true; S.card = null; go("profile"); }}, ["⭐ Купить кредиты"])]) : null]));
-    setButtons({text: "✨ Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""), active: !!sw.can.go && !W.busy && !(cast && castDraft(sw).edits.size), onClick: swapGo},
+    setButtons({text: "Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""), active: !!sw.can.go && !W.busy && !(cast && castDraft(sw).edits.size), onClick: swapGo},
       {text: "Отмена", active: !W.busy, onClick: swapCancel});
     return box;
   }
