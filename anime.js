@@ -7,7 +7,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
   let catalog, paid, orders = [], style = "retro", seconds = 6;
   let timer, closed = false, busy = false, pending, status;
 
-  const prompt = h("textarea", {id: "anime-prompt", rows: 4, maxlength: 2000, placeholder: "Кто в кадре, что происходит и что говорят герои"});
+  const prompt = h("textarea", {id: "anime-prompt", rows: 4, maxlength: 10000, placeholder: "Кто в кадре, что происходит и что говорят герои"});
   const prices = h("div", {class: "anime-prices", role: "group", "aria-label": "Длительность и цена"});
   const styles = h("div", {class: "color-grid", role: "group", "aria-label": "Стиль"});
   const balance = h("p", {class: "anime-note"});
@@ -117,7 +117,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
   panel.append(h("h1", null, ["Аниме по описанию"]),
     h("p", {class: "anime-note"}, [demo ? "Генерация доступна в Telegram." : "Вертикальный ролик 9:16 со звуком. Готовое видео придёт в бот."]));
   if (demo) return panel;
-  panel.append(styles, preview, h("label", {for: "anime-prompt"}, ["Сцена и реплики"]), prompt, prices, balance, launch, info, history);
+  panel.append(styles, preview, h("label", {for: "anime-prompt"}, ["Сцена и реплики · до 10 000 символов"]), prompt, prices, balance, launch, info, history);
   prompt.addEventListener("input", paint);
   onClose(() => {
     closed = true;
