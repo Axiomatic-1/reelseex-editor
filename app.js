@@ -1584,6 +1584,22 @@
     subKids.push(h("div", {class: "field inline"}, [who, h("button", {class: "act", disabled: W.busy, onclick: swapSubject}, ["Выбрать"])]));
     if (photos.length) subKids.push(h("p", {class:"hint"}, ["До " + max + " фото одного героя. Первое — основное."]));
     if (photos.length) {
+      const descriptionKey = sw.id + ":" + photos[0].id;
+      if (W.descriptionDraft?.key !== descriptionKey) W.descriptionDraft = {key: descriptionKey, text: sub.description || ""};
+      const description = keepInput(h("textarea", {"aria-label":"Описание героя на фото", maxlength:500,
+        placeholder:"Внешность, одежда и детали героя", disabled:W.busy}));
+      description.value = W.descriptionDraft.text;
+      description.addEventListener("input", () => { W.descriptionDraft.text = description.value; });
+      subKids.push(h("div", {class:"field"}, [h("label", null, "Описание героя на фото"), description,
+        h("button", {class:"act", disabled:W.busy, onclick:()=>{
+          const text = description.value.trim();
+          if (text.length < 2 || text.length > 500) { toast("Описание — от 2 до 500 символов"); return; }
+          return swapAct(async () => {
+            swapSet(await api("/swap/" + sw.id + "/photo-description", {method:"PATCH", body:{text}}));
+            W.descriptionDraft = {key:descriptionKey, text};
+          });
+        }}, "Сохранить описание")
+      ]));
       const grid = h("div", {class:"hero-photos"});
       photos.forEach((photo, i) => {
         const label = "Фото " + (i + 1);

@@ -597,12 +597,19 @@
     x.subject = {mode: "name", text, kind: "animal", name_ru: text.toLowerCase()}; x.updated_at = iso(Date.now());
     return swapOut(x);
   });
+  on("PATCH", /^\/swap\/(\d+)\/photo-description$/, ([id], q, b) => {
+    const x = draftSwap(id), text = String(b.text || "").trim();
+    if (x.subject?.mode !== "photo" || !x.subject.photos?.length) throw err(400,"bad_request","Сначала добавь фото героя.");
+    if (text.length < 2 || text.length > 500) throw err(400,"bad_request","Описание — от 2 до 500 символов.");
+    x.subject = {...x.subject, description:text};
+    return updateSwap(x);
+  });
   function demoPhotos(x, photos) {
     for (const p of x.subject?.photos || []) {
       if (p.preview && !photos.some(item => item.id === p.id)) URL.revokeObjectURL(p.preview);
     }
     x.subject = photos.length ? {mode:"photo",kind:photos.some(p=>p.person)?"person":"animal",
-      name_ru:photos[0].person?"человек":"животное",photos} : null;
+      name_ru:photos[0].person?"человек":"животное",description:x.subject?.description || "",photos} : null;
     x.updated_at = iso(Date.now());
   }
   on("POST", /^\/swap\/(\d+)\/photo$/, ([id], q, b) => {
