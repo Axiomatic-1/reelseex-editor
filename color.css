@@ -25,3 +25,12 @@
 .anime-preview[open]{display:grid;gap:10px}
 .anime-preview::backdrop{background:#050a14bd}
 .anime-preview img{display:block;width:100%;height:auto;max-height:58vh;max-height:58dvh;object-fit:contain;border-radius:12px;background:#1a222e}
+
+.ig-trend-thumb {
+  display: block;
+  width: min(100%, 12rem);
+  max-height: 16rem;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: .65rem;
+}

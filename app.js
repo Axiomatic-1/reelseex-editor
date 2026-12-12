@@ -42,7 +42,6 @@
   const TAB_NAMES = TABS.map((t) => t[0]);
   const STYLE_ORDER = ["auto", "talking", "vlog", "sport", "aesthetic", "trend", "ad"];
   const MUSIC = [["trend", "Тренд"], ["library", "Бесплатная"], ["none", "Без музыки"]];
-  const TREND = {up: "⬆️ растёт", new: "🆕 новый", down: "⬇️ падает"};
   const PLATFORM = {yt: "▶️ Shorts", tt: "🎵 TikTok", ig: "📸 Reels", vk: "🟦 VK", file: "📎 Файл"};
   const HOURS = [7, 8, 9, 10, 12, 15, 18, 20, 22];
   const STATUS = {collecting: "собираю клипы", queued: "в очереди", running: "монтирую", done: "готов", error: "ошибка", cancelled: "отменён"};
@@ -134,77 +133,6 @@
     window.open(u, "_blank", "noopener");
   }
 
-  // Прослушивание трендового трека прямо в приложении — 30-секундное лицензионное превью из публичного каталога.
-  // Адрес отрывка ищет наш сервер (GET /sounds/{id}/preview): на iPhone система перехватывает обращения страницы к
-  // itunes.apple.com, а Deezer не пускает запросы из браузера — со страницы там не находился ни один трек. Сам трек
-  // мы не храним и пользователю не отдаём (docs/stage2-contracts.md): отрывок играет с CDN каталога.
-  const SP = {audio: null, key: null, loading: null, url: {}, btns: {}, unlocked: false};
-  // тишина 0,05 с: iOS разрешает звук только из касания, а адрес отрывка приходит позже — «открываем» плеер сразу
-  const SP_SILENCE = "data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACA" + "gICA".repeat(266) + "gA==";
-  function spText(k) { return SP.key === k ? "⏸" : SP.loading === k ? "…" : "▶"; }
-  function spPaint() {
-    Object.keys(SP.btns).forEach((k) => {
-      const b = SP.btns[k];
-      if (!b || !b.isConnected) { delete SP.btns[k]; return; }
-      b.textContent = spText(k);
-      b.setAttribute("aria-label", SP.key === k ? "Пауза" : "Слушать превью");
-    });
-  }
-  function spStop() {
-    const a = SP.audio; SP.key = null; SP.loading = null;
-    try { if (a) { a.onended = null; a.pause(); } } catch (e) { /* ignore */ }
-    spPaint();
-  }
-  function spUnlock() {
-    let a = SP.audio;
-    if (!a) { a = SP.audio = new Audio(); a.preload = "auto"; }
-    if (SP.unlocked) return a;
-    SP.unlocked = true;
-    try { a.onended = null; a.src = SP_SILENCE; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
-    return a;
-  }
-  // → {url} | {url: null} (в каталогах нет) | {error: текст} (не достучались до сервера)
-  async function spLookup(key, q) {
-    const m = /^sound:(\d+)$/.exec(key);
-    if (m && !DEMO) {
-      try { const d = await api("/sounds/" + m[1] + "/preview"); return {url: (d && d.url) || null}; }
-      catch (e) { return {error: (e && e.status === 0) ? "Нет связи — превью не загрузилось" : "Не удалось получить превью, попробуй ещё раз"}; }
-    }
-    try {   // демо-режим в браузере: каталог напрямую
-      const r = await fetch("https://itunes.apple.com/search?country=RU&media=music&entity=song&limit=1&term=" + encodeURIComponent(q), {cache: "force-cache"});
-      const d = await r.json();
-      return {url: (d.results && d.results[0] && d.results[0].previewUrl) || null};
-    } catch (e) { return {url: null}; }
-  }
-  async function spToggle(key, title, artist, btn) {
-    if (btn) SP.btns[key] = btn;
-    haptic();
-    if (SP.key === key) { spStop(); return; }      // этот трек играет — стоп
-    spStop();                                       // играл другой — остановить
-    const a = spUnlock();                           // строго до первого await: пока действует касание
-    SP.loading = key; spPaint();
-    let url = SP.url[key];
-    if (!url) {
-      const res = await spLookup(key, ((artist || "") + " " + (title || "")).trim());
-      if (SP.loading !== key) return;               // пока искали, нажали другой трек
-      if (!res.url) { SP.loading = null; spPaint(); toast(res.error || "Превью этого трека не нашлось"); return; }
-      url = res.url;
-    }
-    SP.loading = null;
-    a.onended = () => { if (SP.key === key) { SP.key = null; spPaint(); } };
-    a.onerror = () => { if (SP.key === key) { delete SP.url[key]; SP.key = null; spPaint(); toast("Не удалось проиграть превью"); } };
-    try { a.pause(); } catch (e) { /* ignore */ }
-    a.src = url; SP.url[key] = url; SP.key = key; spPaint();
-    try { await a.play(); } catch (e) {
-      if (SP.key === key && !(e && e.name === "AbortError")) { delete SP.url[key]; SP.key = null; spPaint(); toast("Не удалось проиграть превью"); }
-    }
-  }
-  function spButton(key, title, artist, big) {
-    const b = h("button", {class: "play" + (big ? " lg" : ""), "aria-label": "Слушать превью",
-      onclick: (e) => { e.stopPropagation(); spToggle(key, title, artist, b); }}, [spText(key)]);
-    SP.btns[key] = b;
-    return b;
-  }
   function confirmDialog(text) {
     return new Promise((resolve) => {
       try { if (tg && tg.showConfirm && tg.isVersionAtLeast && tg.isVersionAtLeast("6.2")) { tg.showConfirm(text, (ok) => resolve(!!ok)); return; } } catch (e) { /* ниже */ }
@@ -492,26 +420,30 @@
   // ---------- опросы ----------
   function setPoll(name, fn, ms) { clearTimeout(S.timers[name]); S.timers[name] = setTimeout(() => { delete S.timers[name]; if (document.visibilityState !== "hidden") fn(); }, ms); }
   function stopPolls() { Object.keys(S.timers).forEach((k) => clearTimeout(S.timers[k])); S.timers = {}; }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { spStop(); stopPolls(); } else render(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { stopPolls(); } else render(); });
 
   // ---------- навигация ----------
   function go(tab, card) {
     if (S.tab === tab && !card && !S.card) { window.scrollTo(0, 0); return; }
     S.scroll[S.tab + (S.card ? ":card" : "")] = window.scrollY;
     if (S.card?.cleanup) S.card.cleanup();
-    S.tab = tab; S.card = card || null; S.montage.picker = null; spStop();
+    S.tab = tab; S.card = card || null; S.montage.picker = null;
     if (tab === "profile") S.profile.fresh = false;
+    if (tab === "trends" || tab === "sounds") {
+      S[tab].loaded = false;
+      S[tab].error = null;
+    }
     stopPolls();
     render();
     window.scrollTo(0, 0);
   }
   function openCard(card) {
     if (card.type === "niche") S.profile.nicheDraft = undefined;   // иначе невыбранный вариант с прошлого раза висит «к сохранению»
-    spStop(); S.scroll[S.tab] = window.scrollY; S.card = card; stopPolls(); render(); window.scrollTo(0, 0);
+    S.scroll[S.tab] = window.scrollY; S.card = card; stopPolls(); render(); window.scrollTo(0, 0);
   }
   function closeCard() {
     const back = S.card && S.card.back;
-    spStop(); S.card = null; stopPolls(); render();
+    S.card = null; stopPolls(); render();
     if (typeof back === "function") back();
     window.scrollTo(0, S.scroll[S.tab] || 0);
   }
@@ -599,7 +531,6 @@
         }),
         onClose: (cleanup) => { card.back = cleanup; card.cleanup = cleanup; },
       }));
-      case "sound": return renderSoundCard(card);
       case "video": return renderVideoCard(card);
       case "montage": return renderMontageCard(card);
       case "admin": return S.me.is_admin && !DEMO ? (card.panel ||= window.openOwnerPanel({api, h, actor:S.me.id})) : stateBox("🔒", "Доступ закрыт");
@@ -909,7 +840,7 @@
     }
     music.appendChild(h("div", {class: "segc", role: "group", "aria-label": "Музыка"}, MUSIC.map(([k, label]) =>
       h("button", {"aria-pressed": String(mo.music === k), disabled: M.busy, onclick: () => { if (mo.music !== k) patchMontage(mo.id, {music: k}); }}, [label]))));
-    if (mo.music === "trend") music.appendChild(renderSoundBlock(mo));
+    if (mo.music === "trend") music.appendChild(renderSoundBlock());
     else if (mo.music === "library") music.appendChild(h("p", {class: "hint"}, ["Бесплатный трек по настроению, вшит в файл" + (mo.sound ? " · в темпе звука «" + mo.sound.name + "»" : "") + "."]));
     else if (mo.music === "none") music.appendChild(h("p", {class: "hint"}, ["Живой звук клипов, без музыки."]));
     root.appendChild(music);
@@ -922,88 +853,16 @@
     root.appendChild(section(null, row("Текст на экране", "Пословные субтитры и надпись", sw(mo.captions !== false, "Текст на экране", () => patchMontage(mo.id, {captions: mo.captions === false})))));
     if (low && clips.length) root.appendChild(h("p", {class: "warn", style: "text-align:center"}, ["Не хватает кредитов: " + mo.credits + " из " + mo.cost + ". ",
       h("button", {class: "lnk", onclick: () => { S.profile.packsOpen = true; go("profile"); }}, ["Пополнить"])]));
-    root.appendChild(h("p", {class: "foot"}, [clips.length ? "Склейки лягут на ритм выбранного звука. Ролик — 9:16, до минуты." : "Настройки сохранятся — клипы можно добавить потом."]));
+    root.appendChild(h("p", {class: "foot"}, [clips.length ? "Ролик — 9:16, до минуты." : "Настройки сохранятся — клипы можно добавить потом."]));
     setButtons({text: M.uploading ? "⏳ Загружаю клипы…" : "🎬 Смонтировать · " + mo.cost + " кр.", active: clips.length > 0 && can.go !== false && !M.busy && !M.uploading, onClick: goMontage},
       can.cancel === false ? null : {text: "Отмена", active: !M.busy && !M.uploading, onClick: cancelMontage});
     return root;
   }
-  function renderSoundBlock(mo) {
-    const M = S.montage, snd = mo.sound, box = h("div", {class: "sound"});
-    if (!snd) {
-      box.appendChild(h("p", {class: "hint", style: "margin:0"}, ["Трендовых звуков с готовым разбором пока нет — смонтирую без привязки к ритму."]));
-      box.appendChild(h("div", {class: "acts"}, [h("button", {class: "act", onclick: () => togglePicker(mo)}, [M.picker ? "Скрыть" : "Выбрать звук"])]));
-      if (M.picker) box.appendChild(renderPicker(mo));
-      return box;
-    }
-    const meta = [];
-    if (snd.bpm) meta.push(snd.bpm + " BPM");
-    if (TREND[snd.trend]) meta.push(TREND[snd.trend]);
-    if (snd.shorts) meta.push(snd.shorts);
-    box.appendChild(h("div", {class: "name"}, ["🎶 " + snd.name]));
-    if (meta.length) box.appendChild(h("div", {class: "meta"}, [meta.join(" · ")]));
-    const vars = snd.variants || [], curVar = mo.variant || snd.variant || null;
-    const v = vars.filter((x) => x.id === curVar)[0] || null;
-    if (vars.length >= 2) {
-      box.appendChild(h("div", {class: "vars"}, [
-        h("div", {class: "lab"}, ["Под этот звук монтируют по-разному — выбери пример"]),
-        h("div", {class: "chips scroll", role: "group", "aria-label": "Пример монтажа"}, [
-          h("button", {class: "chip", "aria-pressed": String(!curVar), disabled: M.busy, onclick: () => { if (curVar) patchMontage(mo.id, {variant: null}); }}, ["🎲 Как у большинства"])
-        ].concat(vars.map((x) => h("button", {class: "chip", "aria-pressed": String(curVar === x.id), disabled: M.busy, onclick: () => { if (curVar !== x.id) patchMontage(mo.id, {variant: x.id}); }},
-          [(x.icon ? x.icon + " " : "") + (x.title || "пример " + x.id)]))))
-      ]));
-      if (v && v.summary) box.appendChild(h("p", {class: "vsum"}, [h("b", null, ["Пример " + v.id + " из " + vars.length + ": "]), v.summary]));
-      else if (snd.how) box.appendChild(h("p", {class: "how"}, [h("b", null, ["Как монтируют: "]), snd.how]));
-    } else if (snd.how) box.appendChild(h("p", {class: "how"}, [h("b", null, ["Как монтируют: "]), snd.how]));
-    const acts = h("div", {class: "acts"});
-    acts.appendChild(h("button", {class: "act", disabled: M.busy, onclick: () => togglePicker(mo)}, [M.picker ? "Скрыть список" : "🔁 Другой звук"]));
-    const ex = v && v.examples && v.examples[0];
-    if (ex) acts.appendChild(h("button", {class: "act link", onclick: () => openLink(ex)}, ["▶️ Пример ролика"]));
-    else if (snd.link_shorts) acts.appendChild(h("button", {class: "act link", onclick: () => openLink(snd.link_shorts)}, ["▶️ Ролики под звуком"]));
-    acts.appendChild(h("button", {class: "act link", onclick: () => openCard({type: "sound", id: snd.id})}, ["Карточка звука"]));
-    box.appendChild(acts);
-    if (M.picker) box.appendChild(renderPicker(mo));
-    if (mo.embed !== null && mo.embed !== undefined) {
-      box.appendChild(h("div", {class: "row", style: "margin-top:12px;padding-top:12px;border-top:1px solid var(--sep)"}, [
-        h("div", {class: "lbl"}, ["Вшить звук в файл", h("small", null, [mo.embed ? "Звук будет в самом ролике (настройка админа)" : "Звук ставишь в Instagram — подскажу как"])]),
-        sw(!!mo.embed, "Вшить звук в файл", () => patchMontage(mo.id, {embed: !mo.embed}))
-      ]));
-    } else box.appendChild(h("p", {class: "hint"}, ["Звук ставится в Instagram — после монтажа подскажу как. В файле будет живой звук клипов."]));
-    return box;
-  }
-  function togglePicker(mo) {
-    const M = S.montage;
-    haptic("impact");
-    if (M.picker) { M.picker = null; render(); return; }
-    M.picker = {items: [], total: 0, offset: 0, loading: true, error: null};
-    render();
-    loadPicker(mo.id);
-  }
-  async function loadPicker(mid) {
-    const P = S.montage.picker;
-    if (!P) return;
-    P.loading = true; P.error = null;
-    try {
-      const r = await api("/sounds/ranked?mid=" + mid + "&offset=" + P.offset + "&limit=12");
-      if (S.montage.picker !== P) return;
-      P.items = P.items.concat(r.items || []); P.total = r.total || P.items.length; P.offset = P.items.length;
-    } catch (e) { if (e.status === 401) { showAuth(); return; } P.error = e; }
-    finally { P.loading = false; if (S.tab === "montage" && !S.card) render(); }
-  }
-  function renderPicker(mo) {
-    const M = S.montage, P = M.picker, cur = mo.sound ? mo.sound.id : null;
-    const box = h("div", {class: "picker"}, [h("div", {class: "lab"}, ["Годные звуки под твоё пожелание" + (P.total ? " · " + P.total : "")])]);
-    if (!P.items.length && P.loading) box.appendChild(skeleton(3));
-    P.items.forEach((s) => box.appendChild(h("button", {class: "item" + (s.id === cur ? " on" : ""), disabled: M.busy, onclick: () => { haptic("impact"); patchMontage(mo.id, {sound_id: s.id, variant: null}, () => { M.picker = null; }); }}, [
-      h("div", {class: "t"}, [(TREND[s.trend] ? TREND[s.trend].slice(0, 2) + " " : "") + s.name]),
-      h("div", {class: "m"}, [[s.bpm ? s.bpm + " BPM" : null, s.shorts].filter(Boolean).join(" · ")])
-    ])));
-    if (!P.loading && !P.items.length && !P.error) box.appendChild(h("p", {class: "hint"}, ["Других звуков с готовым разбором пока нет."]));
-    if (P.error) box.appendChild(h("p", {class: "warn"}, [P.error.message || "Не получилось загрузить", " ", h("button", {class: "lnk", onclick: () => loadPicker(mo.id)}, ["Повторить"])]));
-    const acts = h("div", {class: "acts"});
-    if (P.items.length < P.total) acts.appendChild(h("button", {class: "act", disabled: P.loading, onclick: () => loadPicker(mo.id)}, [P.loading ? "Загружаю…" : "Ещё"]));
-    acts.appendChild(h("button", {class: "act link", onclick: () => go("sounds")}, ["📜 Все тренд-звуки"]));
-    box.appendChild(acts);
-    return box;
+  function renderSoundBlock() {
+    return h("div", {class: "sound"}, [
+      h("p", {class: "hint"}, ["Звук из Reels можно прослушать в Instagram. В экспорт он не добавляется."]),
+      h("button", {class: "act link", onclick: () => go("sounds")}, ["Звуки из Instagram Reels"])
+    ]);
   }
   async function patchMontage(id, fields, after) {
     const M = S.montage;
@@ -1822,77 +1681,48 @@
   }
 
 
-  function renderSoundsTab() {
-    const Z = S.sounds, root = h("div");
-    root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Тренд-звуки"]), h("div", {class: "sub"}, ["под них сейчас снимают · ✅ знаю, как монтируют"])])]));
-    if (!Z.items.length && !Z.loading && !Z.error && Z.hasMore) loadSounds();
-    if (Z.error && !Z.items.length) { root.appendChild(errorBox(Z.error, () => { Z.error = null; loadSounds(); })); return root; }
-    const list = h("div", {class: "list"});
-    Z.items.forEach((s, i) => list.appendChild(h("div", {class: "item static"}, [
-      h("div", {class: "grow", role: "button", tabindex: "0", onclick: () => { haptic(); openCard({type: "sound", id: s.id}); },
-        onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); haptic(); openCard({type: "sound", id: s.id}); } }}, [
-        h("div", {class: "t"}, [(i + 1) + ". " + (TREND[s.trend] ? TREND[s.trend].slice(0, 2) + " " : "") + s.name + (s.ready ? " ✅" : "")]),
-        h("div", {class: "m"}, [[s.bpm ? s.bpm + " BPM" : null, s.charts && s.charts.length ? plural(s.charts.length, "чарт", "чарта", "чартов") : null, s.shorts].filter(Boolean).join(" · ")])
-      ]),
-      spButton("sound:" + s.id, s.title || s.name, s.artist)
-    ])));
-    root.appendChild(list);
-    if (Z.loading) root.appendChild(skeleton(3));
-    else if (Z.error) root.appendChild(h("p", {class: "warn center"}, [Z.error.message || "Не получилось", " ", h("button", {class: "lnk", onclick: () => { Z.error = null; loadSounds(); }}, ["Повторить"])]));
-    if (Z.hasMore && !Z.loading && Z.items.length) {
-      const more = h("button", {class: "act more", onclick: loadSounds}, ["Ещё"]);
-      root.appendChild(more);
-      if (window.IntersectionObserver) {
-        const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); loadSounds(); } }, {rootMargin: "200px"});
-        io.observe(more);
-      }
-    }
-    if (!Z.hasMore && !Z.items.length && !Z.loading) root.appendChild(stateBox("🎶", "Звуков пока нет", "Чарты обновляются раз в день — загляни позже."));
-    root.appendChild(h("p", {class: "foot"}, ["🆕 новый · ⬆️ растёт · ⬇️ падает · ✅ уже знаю, как под него монтируют"]));
-    return root;
+  function discoveryState(tab, state, path, empty) {
+    if (!state.loaded && !state.loading && !state.error) loadDiscovery(tab, state, path);
+    if (state.error) return errorBox(state.error, () => loadDiscovery(tab, state, path));
+    if (state.loading) return skeleton(3);
+    if (!state.items.length) return stateBox("Instagram", empty,
+      state.stale || state.unavailable ? "Примеры с устаревшими или недоступными метриками скрыты." : "Подборка появится после проверки данных.");
+    return null;
   }
-  async function loadSounds() {
-    const Z = S.sounds;
-    if (Z.loading || !Z.hasMore) return;
-    Z.loading = true; Z.error = null;
-    if (S.tab === "sounds" && !S.card) render();
+
+  async function loadDiscovery(tab, state, path) {
+    state.loading = true; state.error = null; state.items = [];
+    if (S.tab === tab && !S.card) render();
     try {
-      const r = await api("/sounds?page=" + Z.page);
-      Z.items = Z.items.concat(r.items || []); Z.hasMore = !!r.has_more; Z.page += 1;
-    } catch (e) { if (e.status === 401) { showAuth(); return; } Z.error = e; }
-    finally { Z.loading = false; if (S.tab === "sounds" && !S.card) render(); }
+      const result = await api(path);
+      state.items = result.source === "instagram" ? result.items || [] : [];
+      state.stale = !!result.stale; state.unavailable = !!result.unavailable; state.loaded = true;
+    } catch (e) { if (e.status === 401) showAuth(); state.error = e; }
+    finally { state.loading = false; if (S.tab === tab && !S.card) render(); }
   }
-  function renderSoundCard(card) {
-    const key = "sound:" + card.id, s = S.cards[key];
-    if (s === undefined) { loadCardData(key, "/sounds/" + card.id); return h("div", null, [h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Звук"])])]), skeleton(4)]); }
-    if (s === null) return h("div", null, [h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Звук"])])]), skeleton(4)]);
-    if (s.__error) return errorBox(s.__error, () => { delete S.cards[key]; render(); });
-    const root = h("div");
-    root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["🎶 " + (s.title || s.name)]), h("div", {class: "sub"}, [s.artist || "30-секундное превью"])]),
-      spButton("sound:" + s.id, s.title || s.name, s.artist, true)]));
-    const facts = [];
-    if (TREND[s.trend]) facts.push(h("div", {class: "fact"}, [TREND[s.trend] + (s.trend === "up" && s.rise ? " · +" + plural(s.rise, "место", "места", "мест") : "")]));
-    if (s.bpm) facts.push(h("div", {class: "fact"}, ["🥁 " + s.bpm + " BPM"]));
-    if (s.shorts) facts.push(h("div", {class: "fact"}, ["🎬 " + s.shorts + " в YouTube Shorts"]));
-    if (s.charts && s.charts.length) facts.push(h("div", {class: "fact"}, ["📊 В чартах:", h("ul", {class: "notes"}, s.charts.map((c) => h("li", null, [c.name + (c.rank ? " — №" + c.rank : "")])))]));
-    root.appendChild(section(null, facts.length ? facts : h("p", {class: "hint"}, ["Подробностей о звуке пока нет."])));
-    if (s.how) root.appendChild(section("Как монтируют", h("p", {class: "lead", style: "margin:0"}, [s.how])));
-    else root.appendChild(section("Как монтируют", h("p", {class: "hint", style: "margin:0"}, ["Разбора пока нет — смонтирую без привязки к ритму."])));
-    const vars = s.variants || [];
-    if (vars.length) root.appendChild(section("Варианты монтажа", vars.map((v, i) => h("div", {class: "row"}, [
-      h("div", {class: "lbl"}, [(v.icon ? v.icon + " " : "") + (v.title || "пример " + (i + 1)), v.summary ? h("small", null, [v.summary]) : null]),
-      v.examples && v.examples[0] ? h("button", {class: "act link", onclick: () => openLink(v.examples[0])}, ["▶️"]) : null
-    ]))));
-    const ex = s.examples || [];
-    if (ex.length) root.appendChild(section("Примеры роликов", ex.map((e, i) => h("button", {class: "item", onclick: () => openLink(e.url)}, [
-      h("div", {class: "t"}, ["▶️ Пример " + (i + 1)]), h("div", {class: "m"}, [e.views ? num(e.views) + " просм." : e.url])]))));
-    const links = h("div", {class: "acts"});
-    if (s.link_shorts) links.appendChild(h("button", {class: "act link", onclick: () => openLink(s.link_shorts)}, ["▶️ Ролики под звуком"]));
-    if (s.link_yandex) links.appendChild(h("button", {class: "act link", onclick: () => openLink(s.link_yandex)}, ["🎧 Яндекс Музыка"]));
-    if (links.childNodes.length) root.appendChild(section("Ссылки", links));
-    if (s.ready === false) root.appendChild(h("p", {class: "foot"}, ["Под этот звук пока не умею монтировать — выбери звук с ✅."]));
-    setButtons({text: "🎬 Смонтировать под этот звук", active: s.ready !== false && !S.montage.busy, onClick: () => montageWithSound(s.id)}, null);
+
+  function renderSoundsTab() {
+    const Z = S.sounds;
+    const root = h("div", null, [h("h1", null, ["Звуки из Instagram Reels"])]);
+    const status = discoveryState("sounds", Z, "/sounds", "Подтверждённых звуков пока нет");
+    if (status) { root.appendChild(status); return root; }
+    root.appendChild(h("p", {class: "hint"}, ["Слушай в Instagram. Доступность зависит от аккаунта. Звук в экспорт не добавляется."]));
+    for (const audio of Z.items) root.appendChild(section(null, [renderIgAudio(audio)]));
+    if (Z.stale) root.appendChild(h("p", {class: "hint"}, ["Примеры с устаревшими метриками скрыты."]));
     return root;
+  }
+
+  function renderIgAudio(audio) {
+    if (!audio) return h("p", {class: "hint"}, ["Аудио не подтверждено"]);
+    const title = audio.kind === "original" ? "Original audio" : audio.title || "Название недоступно";
+    const artist = audio.artist || (audio.kind === "original" ? "@" + audio.handle : "Автор недоступен");
+    return h("div", null, [
+      h("p", {class: "hint"}, [title + " · " + artist]),
+      h("div", {class: "acts"}, [
+        h("button", {class: "act link", onclick: () => openLink(audio.url)}, ["Послушать в Instagram"]),
+        h("button", {class: "act link", onclick: () => openLink(audio.reel_url)}, ["Исходный Reel"])
+      ])
+    ]);
   }
   async function loadCardData(key, path) {
     S.cards[key] = null;
@@ -1900,69 +1730,32 @@
     catch (e) { if (e.status === 401) { showAuth(); return; } S.cards[key] = {__error: e}; }
     if (S.card) render();
   }
-  async function montageWithSound(soundId) {
-    const M = S.montage;
-    if (M.busy) return;
-    M.busy = true; mainProgress(true); render();
-    try {
-      let mo = (await api("/montage/current") || {}).montage;
-      if (!mo) mo = await api("/montage", {method: "POST", body: {}});
-      mo = await api("/montage/" + mo.id, {method: "PATCH", body: {music: "trend", sound_id: soundId}});
-      M.cur = mo; M.wishDraft = null; M.picker = null; M.list = null;
-      haptic("success");
-      S.card = null; go("montage");
-      toast((mo.clips || []).length ? "Звук выбран — монтирую под него" : "Звук выбран — добавь видео или пришли клипы в чат");
-    } catch (e) { handleError(e); }
-    finally { M.busy = false; mainProgress(false); render(); }
-  }
-
   // ---------- Тренды ----------
   function renderTrendsTab() {
-    const T = S.trends, root = h("div");
-    // ниша в шапке — тапабельная: лента «только спорт» чаще всего значит «выбрана не та ниша», менять её можно отсюда
-    root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Тренды"]), h("div", {class: "sub"}, [
-      S.me.niche ? S.me.niche.title : "ниша не выбрана", " · ",
-      h("button", {class: "lnk", onclick: () => { haptic(); openCard({type: "niche"}); }}, [S.me.niche ? "сменить" : "выбрать"])
-    ])]), creditsBadge()]));
-    root.appendChild(renderLinkForm(T, "Ссылка на ролик или канал", "Разобрать", submitLink, "Ролик — покажу карточку с разбором и сценарием. Канал YouTube или профиль TikTok — добавлю в радар."));
-    if (!T.loaded && !T.loading) loadTrends(true);
-    if (T.collecting) root.appendChild(stateBox("🔎", "Собираю подборку по твоей нише", "Обычно пара минут. Загляни чуть позже — или пришли ссылку на ролик, разберу сразу.",
-      [h("button", {class: "act", onclick: () => loadTrends(true)}, ["Проверить"])]));
-    else if (T.error && !T.items.length) root.appendChild(errorBox(T.error, () => loadTrends(true)));
-    else {
-      const list = h("div", {class: "list"});
-      T.items.forEach((v, i) => list.appendChild(renderVideoItem(v, i + 1)));
-      root.appendChild(list);
-      if (T.loading) root.appendChild(skeleton(3));
-      else if (T.error) root.appendChild(h("p", {class: "warn center"}, [T.error.message || "Не получилось", " ", h("button", {class: "lnk", onclick: () => loadTrends(false)}, ["Повторить"])]));
-      else if (!T.items.length && T.loaded) root.appendChild(stateBox("🔥", "Залётов пока нет", "Подборка обновляется каждый день. Пришли ссылку на ролик — разберу."));
-      if (T.hasMore && T.items.length && !T.loading) root.appendChild(h("button", {class: "act more", onclick: () => loadTrends(false)}, ["Ещё"]));
-    }
-    root.appendChild(h("p", {class: "foot"}, ["«×12» — ролик набирает в 12 раз больше, чем обычно у этого автора."]));
-    if (T.collecting) setPoll("trends", () => loadTrends(true), 15000);
-    return root;
-  }
-  function renderVideoItem(v, idx) {
-    const who = typeof v.author === "object" && v.author ? (v.author.title || v.author.handle) : v.author;
-    return h("button", {class: "item", onclick: () => { haptic(); S.cards["video:" + v.id] = S.cards["video:" + v.id] || undefined; openCard({type: "video", id: v.id}); }}, [
-      h("div", {class: "t"}, [(idx ? idx + ". " : "") + (v.x && v.x >= 5 ? "🔥 " : v.x && v.x >= 2 ? "📈 " : "") + (v.title || "без названия")]),
-      h("div", {class: "m"}, [[v.x ? times(v.x) + " к норме" : null, v.views ? num(v.views) + " просм." : null, ago(v.published_at)].filter(Boolean).join(" · ")]),
-      h("div", {class: "m"}, [[PLATFORM[v.platform] || v.platform, who, v.analyzed ? "🧠 разобран" : null].filter(Boolean).join(" · ")])
-    ]);
-  }
-  async function loadTrends(reset) {
     const T = S.trends;
-    if (T.loading) return;
-    if (reset) { T.offset = 0; T.items = []; T.hasMore = true; }
-    T.loading = true; T.error = null;
-    if (S.tab === "trends" && !S.card) render();
-    try {
-      const r = await api("/trends?offset=" + T.offset + "&limit=" + T.limit);
-      T.collecting = !!r.collecting;
-      const items = r.items || [];
-      T.items = T.items.concat(items); T.offset = T.items.length; T.hasMore = r.has_more !== undefined ? !!r.has_more : items.length >= T.limit; T.loaded = true;
-    } catch (e) { if (e.status === 401) { showAuth(); return; } T.error = e; }
-    finally { T.loading = false; if (S.tab === "trends" && !S.card) render(); }
+    const root = h("div", null, [h("h1", null, ["Топ-5 Instagram Reels"])]);
+    root.appendChild(renderLinkForm(T, "Ссылка на свой референс", "Разобрать", submitLink));
+    const status = discoveryState("trends", T, "/trends", "Свежих проверенных Reels пока нет");
+    if (status) { root.appendChild(status); return root; }
+    for (const reel of T.items) {
+      root.appendChild(section(null, [
+        reel.thumbnail_url ? h("img", {class: "ig-trend-thumb", loading: "lazy", referrerpolicy: "no-referrer",
+          src: reel.thumbnail_url, alt: "Превью Reel", onerror: (event) => {
+            event.currentTarget.replaceWith(h("p", {class: "hint"}, ["Превью недоступно"]));
+          }}) : h("p", {class: "hint"}, ["Превью недоступно"]),
+        h("button", {class: "lnk", onclick: () => openLink(reel.profile_url)}, ["@" + reel.handle]),
+        h("p", {class: "hint"}, [num(reel.followers) + " подписчиков" + (reel.near_range ? " · близкий диапазон" : "") +
+          " · " + num(reel.views) + " просмотров · " + reel.published_at.slice(0, 10)]),
+        h("p", {class: "hint"}, [reel.reason + " · проверено " + reel.checked_at.slice(0, 10)]),
+        h("div", {class: "acts"}, [
+          h("button", {class: "act link", onclick: () => openLink(reel.url)}, ["Открыть Reel"]),
+          h("button", {class: "act primary", disabled: T.linkBusy, onclick: () => submitLink(reel.url)}, ["Взять за референс"])
+        ]),
+        renderIgAudio(reel.audio)
+      ]));
+    }
+    if (T.stale || T.unavailable) root.appendChild(h("p", {class: "hint"}, ["Примеры с устаревшими или недоступными метриками скрыты."]));
+    return root;
   }
   function renderLinkForm(st, placeholder, label, submit, hint) {
     const input = keepInput(h("input", {type: "url", inputmode: "url", placeholder, value: st.link || "", autocomplete: "off"}));
@@ -1971,8 +1764,8 @@
     const btn = h("button", {class: "act primary", disabled: st.linkBusy, onclick: submit}, [st.linkBusy ? "…" : label]);
     return section(null, [h("div", {class: "field inline"}, [input, btn]), hint ? h("p", {class: "hint"}, [hint]) : null]);
   }
-  async function submitLink() {
-    const T = S.trends, url = (T.link || "").trim();
+  async function submitLink(referenceUrl) {
+    const T = S.trends, url = (typeof referenceUrl === "string" ? referenceUrl : (T.link || "")).trim();
     if (T.linkBusy) return;
     if (!/^https?:\/\//i.test(url)) { toast("Нужна ссылка, начинающаяся с https://"); return; }
     T.linkBusy = true; haptic("impact"); render();

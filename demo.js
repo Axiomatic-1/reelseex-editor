@@ -309,11 +309,7 @@
   });
   on("GET", /^\/me\/ledger$/, (_, q) => ledger.slice(0, Math.max(1, int(q.get("limit") || 50))));
 
-  on("GET", /^\/sounds$/, (_, q) => {
-    const page = Math.max(0, int(q.get("page") || 0)), size = 30;
-    const items = sounds.slice(page * size, page * size + size).map(soundBrief);
-    return {items, page, page_size: size, has_more: (page + 1) * size < sounds.length};
-  });
+  on("GET", /^\/sounds$/, () => ({source: "instagram", items: [], stale: false}));
   on("POST", /^\/pay\/usdt\/invoice$/, (_, q, body) => ({id: 1, status: "pending", credits: (body && body.credits) || 100, amount: "3.47", amount_units: 3470000, code: "RX7K2M9P",
     address: "UQAYxW1a57aeA-ojYgLJrYpIRZU2ouKNDn-fo_3xGdeCt9Rz", network: "TON", asset: "USDT", expires_at: new Date(Date.now() + 3600e3).toISOString(),
     links: {tonkeeper: "https://app.tonkeeper.com/transfer/demo", ton: "ton://transfer/demo"}}));
@@ -444,12 +440,7 @@
     return montageOut(mo);
   });
 
-  on("GET", /^\/trends$/, (_, q) => {
-    if (!user.niche) return {items: [], collecting: true};
-    if (Date.now() < collectingUntil) return {items: [], collecting: true};
-    const offset = Math.max(0, int(q.get("offset") || 0)), limit = Math.max(1, Math.min(20, int(q.get("limit") || 5)));
-    return {items: videos.filter((v) => v.id <= 7).slice(offset, offset + limit).map(videoOut), collecting: false};
-  });
+  on("GET", /^\/trends$/, () => ({source: "instagram", items: [], stale: false}));
   on("GET", /^\/videos\/(\d+)$/, ([id]) => {
     const v = byId(videos, id);
     if (!v) throw err(404, "not_found", "Ролик не найден");
