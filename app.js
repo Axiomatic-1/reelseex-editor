@@ -1256,7 +1256,7 @@
     }
     if (sw.needs_consent && !W.consent) { haptic("warning"); toast("Подтверди, что на фото ты или у тебя есть разрешение этого человека"); return; }
     return swapAct(async () => {
-      if (!(await confirmDialog("Запустить " + ({magi:"MAGI-2", pro:"Kling", lite:"H3"}[sw.quality]) + " за " + sw.cost + " кр.?"))) return;
+      if (!(await confirmDialog("Запустить " + ({wan:"Wan 3.0", magi:"MAGI-2", pro:"Kling", lite:"H3"}[sw.quality]) + " за " + sw.cost + " кр.?"))) return;
       let r;
       try { r = await api("/swap/" + sw.id + "/go", {method: "POST", body: {consent: !!W.consent, expected: sw.updated_at, price: sw.cost}}); }
       catch (e) {
@@ -1519,7 +1519,7 @@
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
     if (sw.prices) {
       const q = sw.quality || "pro", qualities = sw.qualities || ["pro", "lite"];
-      const titles = {pro:"Точное · Kling", lite:"Быстрое · H3", magi:"MAGI-2"};
+      const titles = {wan:"Wan 3.0", pro:"Точное · Kling", lite:"Быстрое · H3", magi:"MAGI-2"};
       const pick = (v) => async () => {
         if (W.busy || q === v) return;
         W.busy = true; haptic(); render();
@@ -1529,13 +1529,13 @@
       box.appendChild(section("3. Качество", [
         h("div", {class: "chips"}, qualities.map(v => h("button", {class: "chip", "aria-pressed": String(q === v), disabled: W.busy, onclick: pick(v)},
           [titles[v] + " · " + sw.prices[v] + " кр./с"]))),
-        h("p", {class:"hint"}, q === "magi"
+        h("p", {class:"hint"}, q === "wan" ? "Wan редактирует исходное видео по референсам в 1080p. В готовом ролике останется исходная звуковая дорожка." : q === "magi"
           ? "Если MAGI-2 недоступен, кредиты вернутся. Для запуска на Kling выбери его и подтверди цену. MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
           : q === "lite"
             ? "Быстрое: герой, место и звук те же, губы идут под оригинальную речь, но движения повторяются по смыслу, а не кадр в кадр. Готово за 5–10 минут."
             : cast
               ? "Kling сохраняет исходные склейки и звук. Перед генерацией видео проверяются образы героев и их соответствие ролям."
-              : "Точное: тот же ролик кадр в кадр — движения, мимика и губы как в оригинале. Готово за 10–20 минут.")]));
+              : "Kling редактирует исходное видео по референсу героя. Результат зависит от движения и видимости лица.")]));
     }
     // цена
     if (sw.cost !== null && sw.cost !== undefined) box.appendChild(section("Цена", [h("p", null, [plural(sw.cost, "кредит", "кредита", "кредитов") +

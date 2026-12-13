@@ -517,13 +517,13 @@
   }
   function swapQualities(x) {
     const choices = x.subject?.mode === "cast" ? ["pro"] : ["pro", "lite"];
-    if (!swapConsent(x.subject)) choices.unshift("magi");
-    return choices;
+    if (!swapConsent(x.subject)) choices.splice(1, 0, "magi");
+    return ["wan", ...choices];
   }
   function swapOut(x) {
     const draft = x.status === "draft";
     const qualities = swapQualities(x), quality = x.quality || qualities[0];
-    const prices = {pro: SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: 12}, pps = prices[quality];
+    const prices = {pro: SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: 12, wan: 20}, pps = prices[quality];
     return {id: x.id, status: x.status, quality, prices,
       qualities, source: x.source, subject: x.subject,
       cost: draft ? (x.source ? Math.ceil(x.source.duration) * pps : null) : (x.charged || null),
@@ -531,8 +531,8 @@
       progress: (x.status === "queued" || x.status === "running") ? x.progress || null : null,
       result: x.status === "done" ? {duration: x.source.duration, who: x.subject.name_ru || x.subject.text || "Герои и фон"} : null,
       error: x.status === "error" ? x.error : null, recovery: x.recovery || {},
-      chunks: x.status === "done" && quality !== "magi" && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
-      can: {go: draft && swapReady(x), cancel: draft, redo: x.status === "done" && quality !== "magi" && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
+      chunks: x.status === "done" && !["magi", "wan"].includes(quality) && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
+      can: {go: draft && qualities.includes(quality) && swapReady(x), cancel: draft, redo: x.status === "done" && !["magi", "wan"].includes(quality) && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
       created_at: x.created_at, updated_at: x.updated_at};
   }
   function swapChunks(x) {
@@ -550,7 +550,7 @@
     steps.forEach((p, i) => setTimeout(() => { x.status = "running"; x.progress = p; x.updated_at = iso(Date.now()); }, 700 + i * 500));
     setTimeout(() => { x.status = "done"; x.progress = null; x.updated_at = iso(Date.now()); }, 700 + steps.length * 500);
   }
-  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: 12, limits: SWAP_LIMITS, qualities: ["magi", "pro", "lite"]}; });
+  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: 20, limits: SWAP_LIMITS, qualities: ["wan", "pro", "magi", "lite"]}; });
   on("POST", /^\/swap$/, () => {
     let c = currentSwap();
     if (!c) { c = swaps[++swapSeq] = {id: swapSeq, status: "draft", source: null, subject: null, charged: 0, created_at: iso(Date.now()), updated_at: iso(Date.now())}; }
@@ -644,7 +644,6 @@
     if (b.mode === "cast" && x.subject?.mode !== "cast") {
       x.subject?.photos?.forEach(clearPreview);
       x.subject = {mode:"cast", actors:[], background:{description:"", photo:null}};
-      if (x.quality === "lite") x.quality = "pro";
     } else if (b.mode === "single" && x.subject?.mode === "cast") {
       x.subject.actors.forEach(actor => actor.photos.forEach(clearPreview));
       clearPreview(x.subject.background.photo);
