@@ -15,7 +15,7 @@ window.openOwnerPanel = function ({api, h, actor}) {
   const hint = text => h("p",{class:"hint"},text);
   const nav = h("div",{class:"acts"});
   const msg = e => e.message || "Не удалось загрузить данные";
-  const wallet = k => k==="project" ? "На замену за счёт проекта" : "Обычные кредиты";
+  const wallet = k => k==="project" ? "Проект · генерация и монтаж" : "Обычные кредиты";
   function pager(current, more, go) {
     return h("div",{class:"acts"},[button("Назад",()=>go(current-1),current===1),hint("Страница "+current),button("Дальше",()=>go(current+1),!more)]);
   }
@@ -27,7 +27,7 @@ window.openOwnerPanel = function ({api, h, actor}) {
       sessionStorage.setItem(key,JSON.stringify(payload));
       const res=await api("/admin/grants",{method:"POST",body:payload,timeout:16000});
       sessionStorage.removeItem(key);
-      status.textContent=(res.repeated?"Уже учтено. ":"Начислено. ")+"Баланс "+res.user.credits+", на замену "+res.user.eligible+".";
+      status.textContent=(res.repeated?"Уже учтено. ":"Начислено. ")+"Баланс "+res.user.credits+", на генерацию "+res.user.eligible+".";
       tab="Журнал"; logPage=1;
     } catch(e) {
       if ([400,403,404,409].includes(e.status)) sessionStorage.removeItem(key);
@@ -47,7 +47,7 @@ window.openOwnerPanel = function ({api, h, actor}) {
       const payload={request_id:crypto.randomUUID(),user_id:u.id,amount:Number(amount.value),wallet:kind.value,note:note.value.trim()};
       submit.disabled=true; send(payload);
     };
-    main.append(block("Начисление",hint((u.username?"@"+u.username+" · ":"")+"Telegram ID "+u.id),line("Общий баланс",u.credits),line("Для замены",u.eligible),fields,button("К списку",render)));
+    main.append(block("Начисление",hint((u.username?"@"+u.username+" · ":"")+"Telegram ID "+u.id),line("Общий баланс",u.credits),line("Для генерации и замены",u.eligible),fields,button("К списку",render)));
   }
   async function users(id) {
     const q=h("input",{type:"search",value:query,placeholder:"Username, имя или Telegram ID","aria-label":"Поиск пользователей"});
@@ -58,7 +58,7 @@ window.openOwnerPanel = function ({api, h, actor}) {
     if (revision!==id) return;
     const items=data.items.map(u=>h("div",{class:"row"},[h("div",{class:"lbl"},[
       h("b",null,u.username?"@"+u.username:u.name||"Без имени"),h("small",null,String(u.id)+(u.name?" · "+u.name:"")),
-      h("small",null,"Баланс "+u.credits+" · на замену "+u.eligible)]),button("Начислить",()=>form(u))]));
+      h("small",null,"Баланс "+u.credits+" · на генерацию "+u.eligible)]),button("Начислить",()=>form(u))]));
     main.append(block("Найдено: "+data.total,...items,pager(page,page*25<data.total,n=>{page=n;render();})));
   }
   async function history(id) {

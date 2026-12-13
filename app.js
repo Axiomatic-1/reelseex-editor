@@ -453,6 +453,7 @@
     const q = new URLSearchParams(location.search);
     p = String(p || q.get("screen") || q.get("tgWebAppStartParam") || "").trim();
     if (!p) return null;
+    if (p === "keys" && !DEMO) return {tab:"profile",card:{type:"keys"}};
     if (p === "admin" && S.me && S.me.is_admin && !DEMO) return {tab:"profile",card:{type:"admin"}};
     let m;
     if ((m = /^recover_(\d+)_(cat|pug|shepherd|source)$/.exec(p))) return {tab: "generation", recover: [Number(m[1]), m[2]]};
@@ -485,7 +486,7 @@
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(h("div", {class: "top"}, [h("div", null, [brandMark(), h("div", {class: "sub"}, ["загружаю…"])])]));
       view.appendChild(skeleton(5));
-    } else if (!S.me.onboarded && !(S.storyVisit && ["generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
+    } else if (!S.me.onboarded && S.card?.type !== "keys" && !(S.storyVisit && ["generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(renderOnboarding());
       if (S.onb.step > 0) back = () => { S.onb.step -= 1; haptic(); render(); };
@@ -519,6 +520,10 @@
   }
   function renderCard(card) {
     switch (card.type) {
+      case "keys": return !DEMO ? (card.panel ||= window.openStudioKeys({
+        api, base: () => API, h, section, row, confirm: confirmDialog, toast,
+        cleanup: fn => { card.back = fn; card.cleanup = fn; }
+      })) : stateBox("🔒", "Открой из Telegram");
       case "anime": return (card.panel ||= window.openAnimePanel({
         h, api, demo: DEMO, confirm: confirmDialog,
         onClose: (cleanup) => { card.back = cleanup; card.cleanup = cleanup; },
@@ -1945,12 +1950,14 @@
     const prices = me.prices || {};
     root.appendChild(section("Кредиты", [
       h("div", {class: "row"}, [h("div", {class: "lbl"}, [h("span", {class: "bignum"}, [String(me.credits)]), h("small", null, ["разбор " + prices.analysis + " · сценарий " + prices.script + " · монтаж " + prices.montage + " кр."]),
-        h("small", null, ["из них доступно для замены героя: " + paidCredits() + " кр."])]),
+        h("small", null, ["из них на генерацию и замену: " + paidCredits() + " кр."])]),
         h("button", {class: "act primary", onclick: () => { P.packsOpen = !P.packsOpen; haptic(); render(); }}, [P.packsOpen ? "Скрыть" : "Пополнить"])]),
       P.packsOpen ? renderPacks() : null,
       h("div", {class: "acts"}, [h("button", {class: "act", onclick: () => { P.ledgerOpen = !P.ledgerOpen; haptic(); if (P.ledgerOpen && P.ledger === undefined) loadLedger(); render(); }}, [P.ledgerOpen ? "Скрыть историю" : "История списаний"])]),
       P.ledgerOpen ? renderLedger() : null
     ]));
+    if (!DEMO) root.appendChild(section(null, row("API-ключи", "Подключить генерацию и монтаж",
+      h("button", {class: "act", onclick: () => openCard({type: "keys"})}, "Открыть"))));
     if (!DEMO) root.appendChild(trialPromoEntry());
     // ниша
     root.appendChild(section("Ниша", row(me.niche ? me.niche.title : "не выбрана", me.niche && me.niche.custom ? "своя ниша" : "по ней собираю тренды и подборки",
@@ -2174,7 +2181,7 @@
     }
     const r = initialRoute();
     S.storyVisit = r?.card?.type === "story";
-    if (!S.me.onboarded && !S.storyVisit && r?.card?.type !== "admin") { S.tab = "trends"; render(); return; }
+    if (!S.me.onboarded && !S.storyVisit && !["admin", "keys"].includes(r?.card?.type)) { S.tab = "trends"; render(); return; }
     if (r) {
       S.tab = r.tab;
       if (r.recover) { await swapRecover(...r.recover); render(); return; }

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReelseeX API · Подключение</title>
+<style>
+:root{color-scheme:dark;font:16px/1.53 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#0d0b15;color:#eeedf6}
+body{max-width:680px;margin:auto;padding:28px 20px 70px;overflow-wrap:anywhere}
+h1,h2{line-height:1.15;letter-spacing:-.03em}h2{font-size:21px;margin-top:36px}
+small,a{color:#c8ff3d}pre{background:#1c1926;padding:16px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+code,pre{font:14px/1.6 ui-monospace,monospace;color:#dfdcff}p,li{color:#ccc8d7}strong{color:white}
+</style></head>
+<body>
+<small>REELSEEX / API</small>
+<h1>Первый запрос</h1>
+<p>Открой <a href="https://t.me/Reelseex_bot?start=api">API-ключи в боте</a>. Скопируй адрес API и создай ключ. Сохрани их в переменных окружения на своём сервере. Используй <code>REELSEEX_URL</code> для адреса без слэша в конце и <code>REELSEEX_API_KEY</code> для ключа.</p>
+<p>Полный ключ доступен один раз. Не вставляй его в ссылку, браузерный код, чат или репозиторий. При утечке отзови ключ в профиле. Действующие заказы продолжат выполняться.</p>
+<h2>1. Проверь подключение бесплатно</h2>
+<pre>curl -sS "$REELSEEX_URL/v1/balance" \
+  -H "Authorization: Bearer $REELSEEX_API_KEY"</pre>
+<p><code>credits</code> — весь баланс для монтажа. <code>generation_credits</code> — часть этого баланса для видео, аниме и замены героя. В неё входят проектные начисления. Все ключи используют один баланс аккаунта.</p>
+<h2>2. Получи стили и цены</h2>
+<pre>curl -sS "$REELSEEX_URL/v1/models" \
+  -H "Authorization: Bearer $REELSEEX_API_KEY"</pre>
+<p>Выбери доступный стиль в <code>generation.styles</code> и пару <code>duration</code> и <code>price</code> в <code>generation.prices</code>. Цена указана за весь ролик. Для замены героя в <code>swap</code> указана стоимость секунды.</p>
+<h2>3. Закажи видео или аниме</h2>
+<p><strong>Этот запрос спишет кредиты.</strong> Пример для Python 3 с пакетом requests. Подтверди цену перед запуском. Для каждого нового заказа нужен свой UUID. При обрыве связи повторяй тот же запрос с прежним UUID.</p>
+<pre>import os, requests, uuid
+url = os.environ["REELSEEX_URL"].rstrip("/")
+s = requests.Session()
+key = os.environ["REELSEEX_API_KEY"]
+s.headers["Authorization"] = "Bearer " + key
+r = s.get(url + "/v1/models", timeout=15)
+r.raise_for_status()
+catalog = r.json()["generation"]
+print(catalog)
+style = input("Стиль из списка: ").strip()
+if style not in catalog["styles"]:
+    raise SystemExit("Стиль недоступен")
+seconds = int(input("Секунды: "))
+opt = next(p for p in catalog["prices"]
+           if p["duration"] == seconds)
+prompt = input("Опиши сцену: ")
+if input(f'Списать {opt["price"]} кр.? ') != "да":
+    raise SystemExit("Отмена")
+job = dict(**opt, prompt=prompt, style=style,
+           client_id=str(uuid.uuid4()))
+print("Сохрани client_id", job["client_id"])
+r = s.post(url + "/v1/generations",
+           json=job, timeout=60)
+r.raise_for_status()
+print(r.json())</pre>
+<h2>4. Получи результат</h2>
+<p>Подставь номер заказа в <code>GET /v1/generations/{id}</code>. Проверяй раз в 10 секунд. Статусы <code>queued</code> и <code>running</code> означают, что работа идёт. При <code>done</code> скачай MP4 по пути из <code>content</code> с тем же заголовком авторизации. Копия приходит в Telegram. При <code>error</code> проверь описание ошибки и баланс.</p>
+<h2>Монтаж и замена героя</h2>
+<p>Все запросы используют тот же заголовок Bearer. Сначала проверь <code>GET /montage/current</code> или <code>GET /swap/current</code>. Приложение и скрипт работают с общими черновиками.</p>
+<ul>
+<li>Монтаж. <code>POST /montage</code>, далее <code>POST /montage/{id}/clips?name=clip.mp4</code> для каждого клипа. Передавай байты файла в теле запроса. Для выбора настроек используй <code>PATCH /montage/{id}</code>, например <code>{"captions":true,"music":"none"}</code>. Проверь черновик через GET. <code>POST /montage/{id}/go</code> запускает монтаж.</li>
+<li>Замена героя. <code>POST /swap</code>, затем <code>POST /swap/{id}/source</code> с байтами MP4. На <code>POST /swap/{id}/subject</code> передай, например, <code>{"text":"серый кот"}</code>. Выбирай доступное качество через <code>POST /swap/{id}/quality</code> с полем <code>quality</code>. Проверь <code>GET /swap/{id}</code>. Передай <code>updated_at</code> в поле <code>expected</code> и <code>cost</code> в поле <code>price</code> на <code>POST /swap/{id}/go</code>. Для работы с изображением человека требуется согласие.</li>
+<li>Скачать готовый файл можно через <code>GET /v1/montages/{id}/content</code> или <code>GET /v1/swaps/{id}/content</code>, если он доступен через Telegram.</li>
+</ul>
+<p>401 — проверь ключ. 402 — не хватает доступных кредитов. 409 — проверь цену и текущий заказ. 429 — сделай паузу. При обрыве связи проверь статус до повтора платного действия.</p>
+</body></html>
