@@ -15,8 +15,9 @@ summary{cursor:pointer;color:#c8ff3d}h3{margin:24px 0 0;font-size:17px}
 pre{font-variant-ligatures:none}code{color:#e4ffb0}pre code{color:inherit}
 </style></head>
 <body>
-<small>REELSEEX / STUDIO API 1.2.0</small>
+<small>REELSEEX / STUDIO API 1.2.1</small>
 <h1>Модели и референсы</h1>
+<p>Файлы для генерации принимает Revana. При запуске ReelseeX проверяет их доступность и цену до списания кредитов.</p>
 <p>Открой <a href="https://t.me/Reelseex_bot?start=api">API-ключи в боте</a>. Скопируй адрес API и создай ключ. Сохрани их в переменных окружения на своём сервере. Используй <code>REELSEEX_URL</code> для адреса без слэша в конце и <code>REELSEEX_API_KEY</code> для ключа.</p>
 <p>Полный ключ доступен один раз. Не вставляй его в ссылку, браузерный код, чат или репозиторий. При утечке отзови ключ в профиле. Действующие заказы продолжат выполняться.</p>
 <div class="box" id="windows">
@@ -94,7 +95,7 @@ if input("Подтверждаю списание (да/нет) ") == "да":
 <p>Если соединение оборвалось, сначала вызови <code>GET /v1/generations/by-client/{client_id}</code>. При повторе запроса оставь то же тело и UUID. Не создавай второй заказ, пока не выяснен статус первого.</p>
 <p>Проверяй <code>GET /v1/generations/{id}</code> раз в 10 секунд. Во время работы статус <code>queued</code> или <code>running</code>. При <code>done</code> скачай MP4 или PNG по относительному пути <code>content</code> с тем же заголовком. Результат также придёт в Telegram.</p>
 <details><summary>Совместимость с версией 1.0</summary>
-<p>Старые клиенты используют <code>generation.styles</code> и <code>generation.prices</code>. Запрос без новых полей с <code>style</code>, <code>prompt</code>, <code>duration</code>, <code>price</code> и <code>client_id</code> сохраняет прежний вертикальный режим 480p и 4, 6, 8 или 10 секунд. Для 1080p используй явный выбор модели выше.</p></details>
+<p>Старые клиенты используют <code>generation.styles</code> и <code>generation.prices</code>. Запрос без новых полей с <code>style</code>, <code>prompt</code>, <code>duration</code>, <code>price</code> и <code>client_id</code> создаёт вертикальное видео 1080p на 4, 6, 8 или 10 секунд.</p></details>
 <h2>Монтаж и замена героя</h2>
 <p>Все запросы используют тот же заголовок Bearer. Сначала проверь <code>GET /montage/current</code> или <code>GET /swap/current</code>. Приложение и скрипт работают с общими черновиками.</p>
 <ul>

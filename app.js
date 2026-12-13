@@ -1523,7 +1523,7 @@
     if (W.up) box.appendChild(section("Загрузка", [h("div", {class: "up swap"}, [h("div", null, [shortName(W.up.name)]), h("div", {class: "bar"}, [h("i", {style: "width:" + Math.round((W.up.pct || 0) * 100) + "%"})])])]));
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
     if (sw.prices) {
-      const q = sw.quality || "pro", qualities = sw.qualities || ["pro", "lite"];
+      const q = sw.quality || "pro", qualities = sw.qualities || ["pro"];
       const titles = {wan:"Wan 3.0", pro:"Точное · Kling", lite:"Быстрое · H3", magi:"MAGI-2"};
       const pick = (v) => async () => {
         if (W.busy || q === v) return;
