@@ -78,12 +78,20 @@ class Studio:
         return self.call("/v1/generations/by-client/" + str(uuid.UUID(client_id)))
 
 
+def route_label(row):
+    actual = row.get("effective_model") or row.get("model")
+    requested = row.get("requested_model") or actual
+    if not actual:
+        return ""
+    return actual if requested == actual else f"{requested} → {actual}"
+
+
 def main():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
     root = tk.Tk()
-    root.title("ReelseeX · Studio 1.1")
+    root.title("ReelseeX · Studio 1.2")
     root.minsize(580, 565)
     try:
         api = Studio()
@@ -100,6 +108,7 @@ def main():
     options = {}
     limits = {}
     models = {}
+    routes = {}
     results = queue.Queue()
     pending = False
 
@@ -156,7 +165,8 @@ def main():
         files.clear()
         source.set("Файлы не выбраны")
         info.set(
-            f"Фото {refs['images'][0]}–{refs['images'][1]}   ·   Видео {refs['videos'][0]}–{refs['videos'][1]}"
+            routes[options["model"].get()] + "\n"
+            + f"Фото {refs['images'][0]}–{refs['images'][1]}   ·   Видео {refs['videos'][0]}–{refs['videos'][1]}"
             + ("   ·   Формат по первому кадру" if mode["match_first_image"] else "")
         )
         add.configure(state="normal" if refs["images"][1] or refs["videos"][1] else "disabled")
@@ -168,6 +178,8 @@ def main():
     def loaded(pair):
         cat, wallet = pair
         models.clear()
+        routes.clear()
+        routes.update({m["id"]: route_label(m) or m["id"] for m in cat.get("models", [])})
         models.update({m["id"]: m["modes"] for m in cat.get("models", [])})
         if not models:
             for field in options:
@@ -189,13 +201,14 @@ def main():
 
     def show(row):
         status.set(
-            f"Заказ {row['id']} · {row['status']} · "
+            f"Заказ {row['id']} · {row['status']} · {route_label(row)} · {row['credits']} кр.\n"
             + (row.get("error") or "Готовый файл придёт в Telegram.")
         )
 
     def confirm(pair):
         job, quote = pair
-        status.set(f"Цена {job['price']} кр. · доступно {quote['generation_credits']} кр.")
+        model_label = route_label(quote)
+        status.set(f"{model_label} · {job['price']} кр. · доступно {quote['generation_credits']} кр.")
         if (
             any(str(job.get(k, "")) != box.get() for k, box in options.items())
             or job["prompt"] != prompt.get("1.0", "end").strip()
@@ -204,7 +217,7 @@ def main():
             return
         if job["price"] > quote["generation_credits"]:
             return
-        label = f"{job['model']} · {job['mode']} · {job['aspect_ratio']} · {job['resolution']}"
+        label = f"{model_label} · {job['mode']} · {job['aspect_ratio']} · {job['resolution']}"
         if job.get("duration"):
             label += f" · {job['duration']} с"
         if messagebox.askyesno(
