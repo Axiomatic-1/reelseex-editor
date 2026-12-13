@@ -4,53 +4,92 @@
 <title>ReelseeX API · Подключение</title>
 <style>
 :root{color-scheme:dark;font:16px/1.53 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#0d0b15;color:#eeedf6}
-body{max-width:680px;margin:auto;padding:28px 20px 70px;overflow-wrap:anywhere}
+body{max-width:740px;margin:auto;padding:28px 20px 70px;overflow-wrap:anywhere}
 h1,h2{line-height:1.15;letter-spacing:-.03em}h2{font-size:21px;margin-top:36px}
 small,a{color:#c8ff3d}pre{background:#1c1926;padding:16px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 code,pre{font:14px/1.6 ui-monospace,monospace;color:#dfdcff}p,li{color:#ccc8d7}strong{color:white}
+.start{display:inline-block;background:#c8ff3d;color:#181e0d;padding:11px 15px;border-radius:12px;font-weight:650;text-decoration:none}
+.box{margin:18px 0;padding:16px;background:#1c1926;border:1px solid #373240;border-radius:16px}
+.box p:first-child{margin-top:0}.box p:last-child{margin-bottom:0}li{margin:10px 0}
+summary{cursor:pointer;color:#c8ff3d}h3{margin:24px 0 0;font-size:17px}
+pre{font-variant-ligatures:none}code{color:#e4ffb0}pre code{color:inherit}
 </style></head>
 <body>
-<small>REELSEEX / API</small>
-<h1>Первый запрос</h1>
+<small>REELSEEX / STUDIO API 1.1.0</small>
+<h1>Модели и референсы</h1>
 <p>Открой <a href="https://t.me/Reelseex_bot?start=api">API-ключи в боте</a>. Скопируй адрес API и создай ключ. Сохрани их в переменных окружения на своём сервере. Используй <code>REELSEEX_URL</code> для адреса без слэша в конце и <code>REELSEEX_API_KEY</code> для ключа.</p>
 <p>Полный ключ доступен один раз. Не вставляй его в ссылку, браузерный код, чат или репозиторий. При утечке отзови ключ в профиле. Действующие заказы продолжат выполняться.</p>
+<div class="box" id="windows">
+<p><strong>Windows · отдельное окно выбора модели</strong></p>
+<a class="start" download="studio-windows.py" href="studio-windows.py">Скачать пример для Windows (.py)</a>
+<p>Нужен Python 3.10 или новее с Tk. Открой PowerShell в папке загрузки. Если переменные уже настроены, выполни только последнюю строку.</p>
+<pre>$env:REELSEEX_URL = Read-Host "Адрес API из профиля"
+$secret = Read-Host "Ключ только на этом ПК" -AsSecureString
+$env:REELSEEX_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+py -3 .\studio-windows.py</pre>
+<p>Используй только адрес из своего профиля. При закрытии PowerShell переменные сеанса исчезнут. Ключ не попадёт в историю команд. Не передавай его другим людям.</p>
+<p>Нажми «Обновить каталог», выбери модель и режим, формат, разрешение и длительность. Введи описание. Для первого и последнего кадров добавляй файлы по одному в нужном порядке. Кнопка расчёта загрузит файлы и покажет цену. Заказ начнётся только при отдельном подтверждении. Сохрани ID запроса до получения результата и проверяй его кнопкой «Статус».</p>
+<p>В сторонней программе нужно обновить форму. Поля выводятся из <code>models[].modes[]</code>. Прежний список <code>generation.styles</code> содержит только стили.</p>
+</div>
 <h2>1. Проверь подключение бесплатно</h2>
+<p>Версия сервиса — <code>GET /v1/version</code>. Все остальные запросы в этом примере выполняй с заголовком <code>Authorization: Bearer …</code>.</p>
 <pre>curl -sS "$REELSEEX_URL/v1/balance" \
   -H "Authorization: Bearer $REELSEEX_API_KEY"</pre>
 <p><code>credits</code> — весь баланс для монтажа. <code>generation_credits</code> — часть этого баланса для видео, аниме и замены героя. В неё входят проектные начисления. Все ключи используют один баланс аккаунта.</p>
-<h2>2. Получи стили и цены</h2>
-<pre>curl -sS "$REELSEEX_URL/v1/models" \
-  -H "Authorization: Bearer $REELSEEX_API_KEY"</pre>
-<p>Выбери доступный стиль в <code>generation.styles</code> и пару <code>duration</code> и <code>price</code> в <code>generation.prices</code>. Цена указана за весь ролик. Для замены героя в <code>swap</code> указана стоимость секунды.</p>
-<h2>3. Закажи видео или аниме</h2>
-<p><strong>Этот запрос спишет кредиты.</strong> Пример для Python 3 с пакетом requests. Подтверди цену перед запуском. Для каждого нового заказа нужен свой UUID. При обрыве связи повторяй тот же запрос с прежним UUID.</p>
-<pre>import os, requests, uuid
-url = os.environ["REELSEEX_URL"].rstrip("/")
+<h2>2. Выбери модель и параметры</h2>
+<p>Обновляй <code>GET /v1/models</code> при открытии формы. Для текущих <code>model</code> и <code>mode</code> используй только их списки <code>aspect_ratios</code>, <code>resolutions</code>, <code>durations</code>, <code>styles</code> и правила <code>references</code>. При смене режима очищай несовместимые поля. Обозначения чувствительны к регистру.</p>
+<ul>
+<li><strong>Happy Wan</strong> · <code>happy-wan</code> · 4–15 с, 1080p. Текст, первый и последний кадры либо до 10 фото и одно видео. В режиме с референсами доступны стили аниме. При выборе такого стиля первый слот занимает пример стиля, фото автора начинаются с Image 2.</li>
+<li><strong>Kling 4.0</strong> · <code>kling-4</code> · 3–30 с, 1080p или 4k. Текст, кадры или <code>video-edit</code>. Для редактирования нужен один MP4 3–30 с, до восьми фото. В описании используй @Video1 и @Image1.</li>
+<li><strong>MAGI-2</strong> · <code>magi-2</code> · 4–30 с, фиксированные 1080p. Текст, кадры или до 10 фото и одно видео. Начальный кадр и общие референсы передаются в разных режимах.</li>
+<li><strong>Seedance 2.0 US</strong> · <code>seedance-2-us</code> · 4–15 с, 1080p или 4k. Текст, кадры или до девяти фотографий. Видео на вход в этом режиме Studio не принимается.</li>
+<li><strong>Nano Banana Pro</strong> · <code>nano-banana-pro</code> · результат PNG, 1K, 2K или 4K. Для <code>text-to-image</code> файлы не нужны, для <code>image-edit</code> добавь 1–8 фото. Поле <code>duration</code> пропусти.</li>
+</ul>
+<p>Кадр можно выбрать из 9:16, 16:9, 1:1, 4:3, 3:4 и 21:9. Для <code>text-to-video</code> не загружай файлы. В <code>image-to-video</code> укажи первый кадр и при желании последний. Если <code>match_first_image</code> включён, формат обоих должен совпасть с выбранным. В <code>reference-to-video</code> нужен минимум один файл. Порядок файлов внутри каждого типа сохраняется.</p>
+<h2>3. Загрузи исходники</h2>
+<p><code>POST /v1/references</code> принимает байты одного файла. Укажи его MIME в Content-Type. Не передавай ссылки, Base64 или multipart. В ответе <code>id</code> файла и <code>expires_at</code> в Unix-секундах. Срок для создания заказа — три часа. Используй только материалы, которые можешь передавать на обработку.</p>
+<ul>
+<li>Фото — image/jpeg, image/png или image/webp до 12 МБ, 300–6000 пикселей по стороне и до 18 Мп. В обработку идёт JPEG без метаданных.</li>
+<li>Видео — video/mp4 с H.264 до 40 МБ, 2–30 с, 24–60 кадров/с, 700–4096 пикселей по стороне. У обоих типов отношение ширины к высоте от 0,4 до 2,5.</li>
+</ul>
+<h2>4. Получи цену без списания</h2>
+<p>Пример для Python с пакетом requests. Положи рядом вертикальное фото <code>frame.jpg</code>. Пример заканчивается расчётом. Он не создаёт заказ.</p>
+<pre>import os, uuid, requests
+base = os.environ["REELSEEX_URL"].rstrip("/")
 s = requests.Session()
-key = os.environ["REELSEEX_API_KEY"]
-s.headers["Authorization"] = "Bearer " + key
-r = s.get(url + "/v1/models", timeout=15)
-r.raise_for_status()
-catalog = r.json()["generation"]
-print(catalog)
-style = input("Стиль из списка: ").strip()
-if style not in catalog["styles"]:
-    raise SystemExit("Стиль недоступен")
-seconds = int(input("Секунды: "))
-opt = next(p for p in catalog["prices"]
-           if p["duration"] == seconds)
-prompt = input("Опиши сцену: ")
-if input(f'Списать {opt["price"]} кр.? ') != "да":
-    raise SystemExit("Отмена")
-job = dict(**opt, prompt=prompt, style=style,
-           client_id=str(uuid.uuid4()))
-print("Сохрани client_id", job["client_id"])
-r = s.post(url + "/v1/generations",
-           json=job, timeout=60)
-r.raise_for_status()
-print(r.json())</pre>
-<h2>4. Получи результат</h2>
-<p>Подставь номер заказа в <code>GET /v1/generations/{id}</code>. Проверяй раз в 10 секунд. Статусы <code>queued</code> и <code>running</code> означают, что работа идёт. При <code>done</code> скачай MP4 по пути из <code>content</code> с тем же заголовком авторизации. Копия приходит в Telegram. При <code>error</code> проверь описание ошибки и баланс.</p>
+s.headers["Authorization"] = "Bearer " + os.environ["REELSEEX_API_KEY"]
+
+def call(method, path, **kwargs):
+    r = s.request(method, base + path, timeout=100,
+                  allow_redirects=False, **kwargs)
+    r.raise_for_status()
+    return r.json()
+
+models = call("GET", "/v1/models")["models"]
+print([m["id"] for m in models])
+with open("frame.jpg", "rb") as file:
+    ref = call("POST", "/v1/references", data=file,
+               headers={"Content-Type": "image/jpeg"})
+
+spec = dict(model="happy-wan", mode="image-to-video",
+            prompt="Камера медленно движется вдоль берега",
+            aspect_ratio="9:16", resolution="1080p",
+            duration=5, reference_ids=[ref["id"]])
+quote = call("POST", "/v1/generations/quote", json=spec)
+print(quote["price"], "кр.")
+job = dict(spec, client_id=str(uuid.uuid4()),
+           price=quote["price"], quote_id=quote["quote_id"])</pre>
+<p>После любой правки повтори расчёт. Цена включает входные секунды видео у Wan и Kling. Тариф зависит от модели и разрешения. Поле <code>price</code> содержит полную сумму в кредитах ReelseeX.</p>
+<h2>5. Подтверди заказ и получи результат</h2>
+<p><strong>Только этот запрос расходует кредиты.</strong> Сохрани <code>client_id</code> перед отправкой. Передавай все поля расчёта вместе с <code>price</code>, <code>quote_id</code> и новым UUID для каждого нового заказа.</p>
+<pre>print(job["client_id"])
+if input("Подтверждаю списание (да/нет) ") == "да":
+    order = call("POST", "/v1/generations", json=job)
+    print(order["id"])</pre>
+<p>Если соединение оборвалось, сначала вызови <code>GET /v1/generations/by-client/{client_id}</code>. При повторе запроса оставь то же тело и UUID. Не создавай второй заказ, пока не выяснен статус первого.</p>
+<p>Проверяй <code>GET /v1/generations/{id}</code> раз в 10 секунд. Во время работы статус <code>queued</code> или <code>running</code>. При <code>done</code> скачай MP4 или PNG по относительному пути <code>content</code> с тем же заголовком. Результат также придёт в Telegram.</p>
+<details><summary>Совместимость с версией 1.0</summary>
+<p>Старые клиенты используют <code>generation.styles</code> и <code>generation.prices</code>. Запрос без новых полей с <code>style</code>, <code>prompt</code>, <code>duration</code>, <code>price</code> и <code>client_id</code> сохраняет прежний вертикальный режим 480p и 4, 6, 8 или 10 секунд. Для 1080p используй явный выбор модели выше.</p></details>
 <h2>Монтаж и замена героя</h2>
 <p>Все запросы используют тот же заголовок Bearer. Сначала проверь <code>GET /montage/current</code> или <code>GET /swap/current</code>. Приложение и скрипт работают с общими черновиками.</p>
 <ul>
