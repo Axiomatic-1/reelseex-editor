@@ -197,7 +197,8 @@ def main():
         paths = filedialog.askopenfilenames(filetypes=[("Референсы", "*.jpg *.jpeg *.png *.webp *.mp4")])
         if paths:
             files.extend(paths)
-            source.set(", ".join(Path(f).name for f in files))
+            names = ", ".join(Path(f).name for f in files)
+            source.set(names if len(names) <= 68 else f"Файлов выбрано · {len(files)}\n{names[:56]}…")
 
     def show(row):
         status.set(
@@ -216,6 +217,8 @@ def main():
             status.set("Параметры изменились. Повтори расчёт.")
             return
         if job["price"] > quote["generation_credits"]:
+            missing = job["price"] - quote["generation_credits"]
+            status.set(f"Не хватает {missing} кр. Пополни баланс в боте и повтори расчёт. Заказ не запущен.")
             return
         label = f"{model_label} · {job['mode']} · {job['aspect_ratio']} · {job['resolution']}"
         if job.get("duration"):
@@ -263,6 +266,8 @@ def main():
         ident = ticket.get().strip()
         if ident:
             run(lambda: api.check(ident), show, "Проверяю статус…")
+        else:
+            status.set("Вставь ID запроса. Для нового заказа он появится после подтверждения.")
 
     ttk.Label(frame, text="ReelseeX Studio", font=("Segoe UI", 15, "bold")).grid(
         row=0, column=0, columnspan=2, sticky="w"
@@ -288,13 +293,16 @@ def main():
     info = tk.StringVar()
     source = tk.StringVar()
     ticket = tk.StringVar()
-    ttk.Label(frame, textvariable=info).grid(row=7, column=0, columnspan=3, sticky="w", pady=7)
+    ttk.Label(frame, textvariable=info, wraplength=520).grid(row=7, column=0, columnspan=3, sticky="w", pady=7)
+    ttk.Label(frame, text="Описание сцены · от 8 до 10 000 символов").grid(
+        row=8, column=0, columnspan=3, sticky="nw"
+    )
     prompt = tk.Text(frame, height=6, width=46, wrap="word", undo=True)
-    prompt.grid(row=8, column=0, columnspan=3, sticky="nsew")
+    prompt.grid(row=8, column=0, columnspan=3, sticky="nsew", pady=(25, 0))
     add = ttk.Button(frame, text="Добавить файлы", command=add_files, state="disabled")
     add.grid(row=9, column=0, sticky="w", pady=8)
     ttk.Label(frame, textvariable=source, wraplength=275).grid(row=9, column=1)
-    ttk.Button(frame, text="Очистить файлы", command=lambda: (files.clear(), source.set(""))).grid(
+    ttk.Button(frame, text="Очистить файлы", command=lambda: (files.clear(), source.set("Файлы не выбраны"))).grid(
         row=9, column=2
     )
     ttk.Button(frame, text="Рассчитать цену без списания", command=estimate).grid(

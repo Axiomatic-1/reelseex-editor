@@ -1,13 +1,18 @@
 "use strict";
 
-window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
+window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, topUp}) {
   const panel = h("div", {class: "anime-panel"});
   const catalogPath = "/anime/catalog", ordersPath = "/anime/orders";
   const labels = {queued: "В очереди", running: "Генерируется", done: "Ролик отправлен в бот", error: "Не удалось"};
-  let catalog, paid, orders = [], style = "retro", seconds = 6;
+  let catalog, paid, orders = [], style = draft.style || "retro", seconds = draft.seconds || 6;
   let timer, closed = false, busy = false, pending, status;
 
   const prompt = h("textarea", {id: "anime-prompt", rows: 4, maxlength: 10000, placeholder: "Кто в кадре, что происходит и что говорят герои"});
+  prompt.value = draft.prompt || "";
+  const replenish = h("button", {class:"act primary", hidden:true, onclick: () => {
+    Object.assign(draft, {prompt:prompt.value, style, seconds});
+    topUp();
+  }}, ["Пополнить баланс"]);
   const prices = h("div", {class: "anime-prices", role: "group", "aria-label": "Длительность и цена"});
   const styles = h("div", {class: "color-grid", role: "group", "aria-label": "Стиль"});
   const balance = h("p", {class: "anime-note"});
@@ -35,9 +40,9 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
     preview.showModal();
   }
 
-  function paint() {
+  function paint(controls = true) {
     if (closed) return;
-    if (catalog) {
+    if (catalog && controls) {
       styles.replaceChildren(...catalog.styles.map((item) => {
         const imageUrl = "./assets/anime/" + item.id + ".jpg?v=2";
         return h("button", {
@@ -48,18 +53,27 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
       }));
       prices.replaceChildren(...catalog.prices.map((tier) => h("button", {
         "aria-pressed": String(seconds === tier.seconds), disabled: busy,
-        onclick: () => { seconds = tier.seconds; paint(); },
+        onclick: () => {
+          seconds = tier.seconds; paint();
+          prices.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+        },
       }, [tier.seconds + " с · " + tier.credits + " кр."])));
     }
     const cost = catalog?.prices.find((tier) => tier.seconds === seconds)?.credits;
     const active = orders.some((order) => order.status === "queued" || order.status === "running");
     launch.textContent = busy ? "Отправляю…" : cost ? "Создать за " + cost + " кр." : "Создать ролик";
     const canRetry = !!pending && prompt.value.trim() === pending.prompt && style === pending.style && seconds === pending.duration;
-    launch.disabled = busy || !catalog?.available || active || (paid < cost && !canRetry) || prompt.value.trim().length < 8;
+    const low = catalog?.available && !active && paid < cost && !canRetry;
+    launch.hidden = Boolean(low);
+    replenish.hidden = !low || !topUp;
+    replenish.disabled = busy;
+    launch.disabled = busy || !catalog?.available || active || low || prompt.value.trim().length < 8;
     prompt.disabled = busy;
     balance.textContent = paid === undefined ? "" : "Оплаченных кредитов: " + paid;
     info.textContent = status || (catalog && !catalog.available ? "Генерация временно недоступна." :
-      paid < cost && !canRetry ? "Для этой длительности нужно больше оплаченных кредитов." : "");
+      active ? "Заказ принят. Статус обновится здесь." :
+      low ? "Не хватает " + (cost - paid) + " кр. После пополнения вернись в «Генерацию». Описание сохранится в приложении." :
+      catalog && prompt.value.trim().length < 8 ? "Добавь описание от 8 символов." : "");
     history.replaceChildren();
     if (orders.length) {
       history.append(h("h2", null, ["Мои ролики"]), ...orders.map((order) => h("p", {class: "anime-note"},
@@ -102,6 +116,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
       }
       const order = await api(ordersPath, {method: "POST", body: pending, timeout: 16000});
       pending = null;
+      delete draft.prompt; delete draft.style; delete draft.seconds;
       orders = [order, ...orders.filter((item) => item.id !== order.id)];
       status = order.error || "";
       await refresh();
@@ -117,8 +132,8 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose}) {
   panel.append(h("h1", null, ["Аниме по описанию"]),
     h("p", {class: "anime-note"}, [demo ? "Генерация доступна в Telegram." : "Вертикальный ролик 9:16 со звуком. Готовое видео придёт в бот."]));
   if (demo) return panel;
-  panel.append(styles, preview, h("label", {for: "anime-prompt"}, ["Сцена и реплики · до 10 000 символов"]), prompt, prices, balance, launch, info, history);
-  prompt.addEventListener("input", paint);
+  panel.append(styles, preview, h("label", {for: "anime-prompt"}, ["Сцена и реплики · 8–10 000 символов"]), prompt, prices, balance, info, launch, replenish, history);
+  prompt.addEventListener("input", () => { status = ""; paint(false); });
   onClose(() => {
     closed = true;
     if (preview.open) preview.close();

@@ -193,7 +193,7 @@
     show();
   }
   function section(title, children, extraClass) { return h("div", {class: "sec" + (extraClass ? " " + extraClass : "")}, [title ? h("h2", null, [title]) : null, children]); }
-  function sw(checked, label, onchange) { return h("button", {class: "sw", role: "switch", "aria-checked": String(!!checked), "aria-label": label, onclick: onchange}); }
+  function sw(checked, label, onchange, disabled = false) { return h("button", {class: "sw", role: "switch", disabled, "aria-checked": String(!!checked), "aria-label": label, onclick: onchange}); }
   function row(label, small, control) { return h("div", {class: "row"}, [h("div", {class: "lbl"}, [label, small ? h("small", null, [small]) : null]), control]); }
 
   // ---------- API ----------
@@ -376,14 +376,14 @@
   function setButtons(main, secondary) { BTN.main = main || null; BTN.secondary = secondary || null; }
   function applyButtons(view) {
     const fallback = [];
-    if (inTelegram) {
+    if (inTelegram && tg.MainButton) {
       try {
         if (!BTN.wired) {
-          BTN.wired = true;
           // кнопки Telegram живут вне страницы и фокус с поля не снимают, а render() при фокусе в поле откладывается:
           // без dropFocus() «Дальше» после ввода текста меняла шаг, но экран не перерисовывался — кнопка «не нажималась»
           tg.MainButton.onClick(() => { if (BTN.main && BTN.main.active !== false) { dropFocus(); BTN.main.onClick(); } });
           if (hasSecondary) tg.SecondaryButton.onClick(() => { if (BTN.secondary && BTN.secondary.active !== false) { dropFocus(); BTN.secondary.onClick(); } });
+          BTN.wired = true;
         }
         if (BTN.main) tg.MainButton.setParams(Object.assign({text: BTN.main.text.slice(0, 64), is_visible: true, is_active: BTN.main.active !== false}, mainColors(BTN.main.active !== false)));
         else tg.MainButton.setParams({is_visible: false});
@@ -391,7 +391,11 @@
           if (BTN.secondary) tg.SecondaryButton.setParams({text: BTN.secondary.text.slice(0, 64), is_visible: true, is_active: BTN.secondary.active !== false, position: "left"});
           else tg.SecondaryButton.setParams({is_visible: false});
         } else if (BTN.secondary) fallback.push(BTN.secondary);
-      } catch (e) { /* старый клиент */ }
+      } catch (e) {
+        try { tg.MainButton.hide(); tg.SecondaryButton?.hide(); } catch {}
+        if (BTN.secondary) fallback.push(BTN.secondary);
+        if (BTN.main) fallback.push(BTN.main);
+      }
     } else {
       if (BTN.secondary) fallback.push(BTN.secondary);
       if (BTN.main) fallback.push(BTN.main);
@@ -526,6 +530,8 @@
       })) : stateBox("🔒", "Открой из Telegram");
       case "anime": return (card.panel ||= window.openAnimePanel({
         h, api, demo: DEMO, confirm: confirmDialog,
+        draft: (S.animeDraft ||= {}),
+        topUp: openPacks,
         onClose: (cleanup) => { card.back = cleanup; card.cleanup = cleanup; },
       }));
       case "color": return (card.panel ||= window.openColorPanel({
@@ -566,16 +572,16 @@
   function renderOnboarding() {
     const O = S.onb, me = S.me, root = h("div");
     const steps = ["Ниша", "О себе", "Площадки"];
-    if (O.step === 0) root.appendChild(h("div", {class: "hero"}, [h("img", {src: "./assets/logo.svg", alt: "", width: 92, height: 92}),
-      h("h1", null, ["Привет! Я Reelsee", h("b", null, ["X"])]), h("p", null, ["Собираю рилсы из твоих клипов под трендовый звук"])]));
+    if (O.step === 0) root.appendChild(h("div", {class: "hero"}, [
+      h("img", {src: "./assets/logo.svg", alt: "", width: 58, height: 58}),
+      h("div", null, [h("h1", null, ["Reelsee", h("b", null, ["X"])]), h("p", null, ["Шаг 1 из 3 · Выбери нишу"])])
+    ]));
     else root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, [steps[O.step]]),
-      h("div", {class: "sub"}, ["шаг " + (O.step + 1) + " из 3 · " + steps[O.step]])])]));
+      h("div", {class: "sub"}, ["Шаг " + (O.step + 1) + " из 3"])])]));
     root.appendChild(h("div", {class: "dots", "aria-hidden": "true"}, steps.map((_, i) => h("span", {class: i <= O.step ? "on" : ""}))));
     if (O.step === 0) {
-      root.appendChild(section(null, [
-        h("p", {class: "lead"}, ["🎬 Автомонтаж под трендовый звук, 🔥 тренды твоей ниши, 🧠 разборы и сценарии, 🎯 радар конкурентов."]),
-        h("p", {class: "lead"}, ["Дарю ", h("b", null, [plural(me.credits, "кредит", "кредита", "кредитов")]), " на старт. Для трендов нужна твоя ниша — выбери:"])
-      ]));
+      root.appendChild(h("p", {class: "lead"}, ["Смонтирую ролик из клипов и подберу идеи для сценариев по твоей теме. На старте у тебя ",
+        h("b", null, [plural(me.credits, "кредит", "кредита", "кредитов")]), "."]));
       root.appendChild(renderNichePicker({
         selectedSlug: O.slug, custom: O.custom,
         onPick: (slug) => { O.slug = slug; O.custom = ""; haptic(); render(); },
@@ -584,15 +590,15 @@
       const ready = !!(O.slug || O.custom.trim().length >= 2);
       setButtons({text: "Дальше", active: ready && !O.saving, onClick: saveNiche}, null);
     } else if (O.step === 1) {
-      const ta = keepInput(h("textarea", {rows: 4, maxlength: 500, placeholder: "Например: тренер, веду блог о домашних тренировках без инвентаря. Аудитория — девушки 25–35"}));
+      const ta = keepInput(h("textarea", {"aria-label":"О себе", rows: 4, maxlength: 500, placeholder: "Например: тренер, веду блог о домашних тренировках без инвентаря. Аудитория — девушки 25–35"}));
       ta.value = O.about;
       ta.addEventListener("input", () => { O.about = ta.value; });
-      root.appendChild(section("О себе", [h("p", {class: "hint", style: "margin:0 0 8px"}, ["Пара фраз: кто ты, о чём снимаешь, для кого. Так подборки и сценарии будут точнее. Можно пропустить."]), ta]));
+      root.appendChild(section("О себе", [h("p", {class: "hint", style: "margin:0 0 8px"}, ["Пара фраз: кто ты, о чём снимаешь, для кого. Так я смогу писать сценарии для твоей аудитории. Можно пропустить."]), ta]));
       setButtons({text: "Дальше", active: !O.saving, onClick: () => { O.step = 2; haptic(); render(); }},
         {text: "Пропустить", onClick: () => { O.about = ""; O.step = 2; haptic(); render(); }});
     } else {
       root.appendChild(section("Где публикуешь", [
-        h("p", {class: "hint", style: "margin:0 0 10px"}, ["Можно несколько — по ним собираю тренды и примеры."]),
+        h("p", {class: "hint", style: "margin:0 0 10px"}, ["Выбери одну или несколько площадок."]),
         renderPlatformChips(O.platforms, (codes) => { O.platforms = codes; render(); })
       ]));
       setButtons({text: O.saving ? "Сохраняю…" : "Готово", active: !O.saving, onClick: finishOnboarding}, null);
@@ -601,7 +607,7 @@
   }
   function renderNichePicker(p) {
     const presets = (S.me && S.me.presets) || [];
-    const input = keepInput(h("input", {type: "text", maxlength: 60, placeholder: "Своя ниша — напиши пару слов", value: p.custom || ""}));
+    const input = keepInput(h("input", {type: "text", "aria-label":"Своя ниша", maxlength: 60, placeholder: "Своя ниша — напиши пару слов", value: p.custom || ""}));
     input.addEventListener("input", () => { p.onCustom(input.value); const chips = root.querySelectorAll(".chip[aria-pressed=\"true\"]"); chips.forEach((c) => c.setAttribute("aria-pressed", "false")); syncMain(); });
     // ввод в поле снимает пресет (onCustom → slug=null), поэтому активность кнопки — только по тексту: p.selectedSlug здесь
     // устарел с прошлого рендера и держал «Дальше»/«Сохранить нишу» активной при 1 символе или пустом поле
@@ -639,7 +645,7 @@
       haptic("success");
       S.trends.loaded = false;
       S.tab = "trends"; S.card = null;
-      toast("Готово! Собираю тренды по твоей нише");
+      toast("Готово! Профиль сохранён.");
     } catch (e) { handleError(e, finishOnboarding); }
     finally { O.saving = false; mainProgress(false); render(); }
   }
@@ -647,13 +653,8 @@
   // ---------- Монтаж ----------
   function renderMontageTab() {
     const M = S.montage, root = h("div");
-    root.appendChild(h("button", {class: "color-entry", onclick: () => openCard({type: "color"})}, [
-      h("span", {class: "color-entry-icon", "aria-hidden": "true"}, ["◐"]),
-      h("span", null, [h("strong", null, ["Цвет по референсу"]), h("small", null, ["Кинонаборы и свой кадр"])]),
-      h("span", {"aria-hidden": "true"}, ["›"]),
-    ]));
     if (M.cur === undefined) {
-      if (!M.loading) loadCurrent(false);
+      if (!M.loading && !M.error) loadCurrent(false);
       root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Монтаж"]), h("div", {class: "sub"}, ["загружаю…"])])]));
       root.appendChild(M.error ? errorBox(M.error, () => { M.error = null; loadCurrent(false); }) : skeleton(4));
       return root;
@@ -662,6 +663,11 @@
     if (!mo) root.appendChild(renderNoMontage());
     else if (mo.status === "collecting") root.appendChild(renderEditor(mo));
     else root.appendChild(renderMontageState(mo, false));
+    root.appendChild(h("button", {class: "color-entry", onclick: () => openCard({type: "color"})}, [
+      h("span", {class: "color-entry-icon", "aria-hidden": "true"}, ["◐"]),
+      h("span", null, [h("strong", null, ["Цвет по референсу"]), h("small", null, ["Кинонаборы и свой кадр"])]),
+      h("span", {"aria-hidden": "true"}, ["›"]),
+    ]));
     root.appendChild(renderHistory());
     // опросы: клипы приходят из чата — current раз в 4 с; рендер — раз в 3 с
     if (!mo || mo.status === "collecting") setPoll("current", () => loadCurrent(true), 4000);
@@ -671,9 +677,11 @@
   }
   async function loadCurrent(quiet) {
     const M = S.montage;
+    const previous = M.cur;
     if (!quiet) { M.loading = true; M.error = null; }
     try {
       const r = await api("/montage/current");
+      if (quiet && (previous !== M.cur || M.busy || M.uploading)) return;
       const was = M.cur;
       M.cur = r && r.montage ? r.montage : null;
       if (M.cur) { if (!was || was.id !== M.cur.id) M.wishDraft = null; S.me && (S.me.credits = M.cur.credits); }
@@ -707,7 +715,7 @@
     const M = S.montage;
     const box = h("div");
     box.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Монтаж"]), h("div", {class: "sub"}, ["нет текущего монтажа"])]), creditsBadge()]));
-    box.appendChild(stateBox("📥", "Добавь видео — смонтирую", "Добавь видео кнопкой или пришли в чат с ботом (до " + LIMITS.clips + "). Подберу трендовый звук и смонтирую под его ритм.",
+    box.appendChild(stateBox("📥", "Добавь видео — смонтирую", "Добавь видео кнопкой или пришли в чат с ботом (до " + LIMITS.clips + "). Выбери трек из библиотеки или добавь звук в Instagram после экспорта.",
       [h("button", {class: "act primary", disabled: M.busy || M.uploading, onclick: pickFiles}, ["➕ Добавить видео"]),
         h("button", {class: "act", disabled: M.busy || M.uploading, onclick: newMontage}, ["Новый монтаж"]), h("button", {class: "act", onclick: () => openBot()}, ["Открыть чат"])]));
     if (M.uploads.length) box.appendChild(section("Загрузка", renderUploadRows()));
@@ -742,7 +750,7 @@
   async function addFiles(files) {
     const M = S.montage;
     files = (files || []).filter((f) => f && f.size !== undefined);
-    if (!files.length || M.uploading) return;
+    if (!files.length || M.uploading || M.busy) return;
     let mo = M.cur || null;
     const lim = limitsOf(mo), have = mo && mo.clips ? mo.clips.length : 0;
     if (have + files.length > lim.clips) {
@@ -785,7 +793,8 @@
   }
   // Купленные за звёзды кредиты (ими оплачивается замена героя) — часть общего баланса; сервер шлёт их в /me и в замене.
   function paidCredits() { const me = S.me || {}; return Math.max(0, Math.min(Number(me.paid_credits) || 0, Number(me.credits) || 0)); }
-  function creditsBadge() {
+  function creditsBadge(generation = false) {
+    if (generation) return h("div", {class: "credits"}, [h("b", null, [paidCredits() + " кр."]), "на генерацию"]);
     const me = S.me, cost = me && me.prices ? me.prices.montage : null;
     return h("div", {class: "credits" + (cost !== null && me.credits < cost ? " low" : "")}, [h("b", null, [plural(me.credits, "кредит", "кредита", "кредитов")]), cost !== null ? "монтаж · " + cost + " кр." : ""]);
   }
@@ -808,7 +817,7 @@
     ]));
     // клипы: из чата (src chat) и загруженные из приложения (src app, с именем файла)
     const lim = limitsOf(mo), full = clips.length >= lim.clips;
-    const addBtn = h("button", {class: "act" + (clips.length ? "" : " primary"), disabled: M.uploading || full, onclick: pickFiles}, [M.uploading ? "Загружаю…" : "➕ Добавить видео"]);
+    const addBtn = h("button", {class: "act" + (clips.length ? "" : " primary"), disabled: M.uploading || M.busy || full, onclick: pickFiles}, [M.uploading ? "Загружаю…" : "➕ Добавить видео"]);
     const hint = "Добавь видео кнопкой или пришли в чат с ботом (до " + lim.clips + ").";
     if (clips.length) {
       root.appendChild(h("div", {class: "strip", role: "img", "aria-label": "Клипы по порядку"}, clips.map((c) =>
@@ -817,7 +826,7 @@
         h("div", {class: "clips"}, clips.map((c) => h("div", {class: "clipc"}, [h("span", {class: "n"}, [String(c.n)]),
           c.src === "app" && c.name ? h("span", {class: "nm", title: c.name}, [shortName(c.name)]) : null,
           h("span", {class: "d"}, [c.duration ? Math.round(c.duration) + " с" : "?"]),
-          h("button", {class: "x", "aria-label": "Убрать клип " + c.n, disabled: M.busy, onclick: () => removeClip(mo.id, c.n)}, ["×"])]))),
+          h("button", {class: "x", "aria-label": "Убрать клип " + c.n, disabled: M.busy || M.uploading, onclick: () => removeClip(mo.id, c.n)}, ["×"])]))),
         M.uploads.length ? renderUploadRows() : null,
         h("div", {class: "acts"}, [addBtn]),
         h("p", {class: "hint"}, [full ? "Это максимум — " + lim.clips + " клипов." : hint])
@@ -827,24 +836,27 @@
       root.appendChild(section(null, [M.uploads.length ? renderUploadRows() : null, h("div", {class: "acts" + (M.uploads.length ? "" : " flush")}, [addBtn])]));
     }
     // пожелание
-    const draft = M.wishDraft === null ? (mo.wish || "") : M.wishDraft;
-    const ta = keepInput(h("textarea", {rows: 2, maxlength: 1000, placeholder: mo.summary ? "Что поменять? Например: «побыстрее, без текста»" : "Например: «душевно, чередуй зал и закаты»"}));
-    ta.value = draft;
-    const saveBtn = h("button", {class: "act", disabled: draft.trim() === (mo.wish || "").trim() || M.savingWish, onclick: () => saveWish(mo.id, ta.value)}, [M.savingWish ? "Сохраняю…" : "Сохранить"]);
-    ta.addEventListener("input", () => { M.wishDraft = ta.value; saveBtn.disabled = ta.value.trim() === (mo.wish || "").trim(); });
+    // PATCH /montage добавляет уточнение к брифу. Старый текст повторно не отправляем.
+    const ta = keepInput(h("textarea", {rows: 2, maxlength: 1000, disabled: M.busy,
+      "aria-label": mo.wish ? "Уточнение к пожеланию" : "Пожелание",
+      placeholder: mo.wish ? "Что изменить? Например, без титров" : "Например, чередуй зал и закаты"}));
+    ta.value = M.wishDraft || "";
+    const saveBtn = h("button", {class: "act", disabled: !ta.value.trim() || M.busy || M.uploading,
+      onclick: () => saveWish(mo.id, ta.value)}, [M.savingWish ? "Сохраняю…" : "Сохранить"]);
+    ta.addEventListener("input", () => { M.wishDraft = ta.value; saveBtn.disabled = !ta.value.trim() || M.busy || M.uploading; });
     root.appendChild(section("Пожелание", [
-      mo.summary ? h("p", {class: "understood"}, [h("b", null, ["Понял так: "]), mo.summary]) : null,
-      ta, h("div", {class: "acts"}, [saveBtn])
+      mo.summary || mo.wish ? h("p", {class: "understood"}, [h("b", null, ["Учту в монтаже · "]), mo.summary || mo.wish]) : null,
+      ta, h("p", {class: "hint"}, ["Сохраню перед запуском."]), h("div", {class: "acts"}, [saveBtn])
     ]));
     // музыка
     const music = section("Музыка", []);
     if (mo.music === "own" && mo.own) {
       music.appendChild(row("🎵 Свой трек: " + mo.own, "Права на трек — на тебе. Заменить — пришли другой файл в чат.",
-        h("button", {class: "act", disabled: M.busy, onclick: () => removeOwn(mo.id)}, ["Убрать"])));
+        h("button", {class: "act", disabled: M.busy || M.uploading, onclick: () => removeOwn(mo.id)}, ["Убрать"])));
       music.appendChild(h("p", {class: "hint"}, ["Трек вшивается в файл, тренд-звук при этом не используется. Выбрать другой режим:"]));
     }
     music.appendChild(h("div", {class: "segc", role: "group", "aria-label": "Музыка"}, MUSIC.map(([k, label]) =>
-      h("button", {"aria-pressed": String(mo.music === k), disabled: M.busy, onclick: () => { if (mo.music !== k) patchMontage(mo.id, {music: k}); }}, [label]))));
+      h("button", {"aria-pressed": String(mo.music === k), disabled: M.busy || M.uploading, onclick: () => { if (mo.music !== k) patchMontage(mo.id, {music: k}); }}, [label]))));
     if (mo.music === "trend") music.appendChild(renderSoundBlock());
     else if (mo.music === "library") music.appendChild(h("p", {class: "hint"}, ["Бесплатный трек по настроению, вшит в файл" + (mo.sound ? " · в темпе звука «" + mo.sound.name + "»" : "") + "."]));
     else if (mo.music === "none") music.appendChild(h("p", {class: "hint"}, ["Живой звук клипов, без музыки."]));
@@ -853,13 +865,15 @@
     const styles = mo.styles || {};
     const keys = STYLE_ORDER.filter((k) => k in styles).concat(Object.keys(styles).filter((k) => !STYLE_ORDER.includes(k)));
     root.appendChild(section("Стиль", h("div", {class: "chips", role: "group", "aria-label": "Стиль"}, keys.map((k) =>
-      h("button", {class: "chip", "aria-pressed": String(mo.style === k), disabled: M.busy, onclick: () => { if (mo.style !== k) patchMontage(mo.id, {style: k}); }}, [styles[k]])))));
+      h("button", {class: "chip", "aria-pressed": String(mo.style === k), disabled: M.busy || M.uploading, onclick: () => { if (mo.style !== k) patchMontage(mo.id, {style: k}); }}, [styles[k]])))));
     // текст на экране
-    root.appendChild(section(null, row("Текст на экране", "Пословные субтитры и надпись", sw(mo.captions !== false, "Текст на экране", () => patchMontage(mo.id, {captions: mo.captions === false})))));
-    if (low && clips.length) root.appendChild(h("p", {class: "warn", style: "text-align:center"}, ["Не хватает кредитов: " + mo.credits + " из " + mo.cost + ". ",
-      h("button", {class: "lnk", onclick: () => { S.profile.packsOpen = true; go("profile"); }}, ["Пополнить"])]));
+    root.appendChild(section(null, row("Текст на экране", "Пословные субтитры и надпись", sw(mo.captions !== false, "Текст на экране", () => patchMontage(mo.id, {captions: mo.captions === false}), M.busy || M.uploading))));
+    if (low && clips.length) root.appendChild(h("p", {class: "warn center"},
+      ["Не хватает " + (mo.cost - mo.credits) + " кр. Черновик останется в монтаже."]));
     root.appendChild(h("p", {class: "foot"}, [clips.length ? "Ролик — 9:16, до минуты." : "Настройки сохранятся — клипы можно добавить потом."]));
-    setButtons({text: M.uploading ? "⏳ Загружаю клипы…" : "🎬 Смонтировать · " + mo.cost + " кр.", active: clips.length > 0 && can.go !== false && !M.busy && !M.uploading, onClick: goMontage},
+    const action = low && clips.length ? "Пополнить баланс" : "Смонтировать · " + mo.cost + " кр.";
+    setButtons({text: M.uploading ? "⏳ Загружаю клипы…" : M.savingWish ? "Сохраняю…" : action,
+      active: clips.length > 0 && (low || can.go !== false) && !M.busy && !M.uploading, onClick: low ? openPacks : goMontage},
       can.cancel === false ? null : {text: "Отмена", active: !M.busy && !M.uploading, onClick: cancelMontage});
     return root;
   }
@@ -871,7 +885,7 @@
   }
   async function patchMontage(id, fields, after) {
     const M = S.montage;
-    if (M.busy) return;
+    if (M.busy || M.uploading) return;
     M.busy = true; haptic();
     if (M.cur && M.cur.id === id) Object.keys(fields).forEach((k) => { if (k !== "sound_id") M.cur[k] = fields[k]; });   // оптимистично
     render();
@@ -885,17 +899,25 @@
       else if (e.status !== 401) loadCurrent(true);
     } finally { M.busy = false; if (S.tab === "montage" && !S.card) render(); }
   }
+  async function persistWish(id, text) {
+    const M = S.montage;
+    const previous = M.cur?.wish;
+    const mo = await api("/montage/" + id, {method: "PATCH", body: {wish: text.trim().slice(0, 1000)}});
+    if (M.cur?.id !== id || mo.id !== id || mo.status !== "collecting" || !mo.wish || mo.wish === previous) {
+      throw new Error("Сохранение пожелания не подтверждено. Проверь текст и попробуй снова.");
+    }
+    M.cur = mo; M.wishDraft = null;
+    return mo;
+  }
   async function saveWish(id, text) {
     const M = S.montage;
-    if (M.savingWish) return;
-    M.savingWish = true; render();
+    if (M.busy || M.uploading || M.cur?.id !== id || !text.trim()) return;
+    M.busy = M.savingWish = true; render();
     try {
-      const mo = await api("/montage/" + id, {method: "PATCH", body: {wish: text.trim().slice(0, 1000)}});
-      if (M.cur && M.cur.id === id) M.cur = mo;
-      M.wishDraft = null; haptic("success");
-      toast(mo.summary ? "Понял так: " + mo.summary : "Сохранил");
-    } catch (e) { handleError(e, () => saveWish(id, text)); }
-    finally { M.savingWish = false; if (S.tab === "montage" && !S.card) render(); }
+      const mo = await persistWish(id, text);
+      haptic("success"); toast(mo.summary ? "Понял так: " + mo.summary : "Сохранил");
+    } catch (e) { handleError(e); }
+    finally { M.busy = M.savingWish = false; if (S.tab === "montage" && !S.card) render(); }
   }
   async function removeClip(id, n) {
     const M = S.montage;
@@ -914,17 +936,24 @@
   }
   async function goMontage() {
     const M = S.montage, mo = M.cur;
-    if (!mo || M.busy) return;
+    if (!mo || M.busy || M.uploading || mo.status !== "collecting") return;
+    const wish = M.wishDraft?.trim();
+    M.savingWish = Boolean(wish);
     M.busy = true; mainProgress(true); render();
     try {
+      if (wish) {
+        await persistWish(mo.id, wish);
+        M.savingWish = false;
+        if (S.tab !== "montage" || S.card) return;
+      }
       await api("/montage/" + mo.id + "/go", {method: "POST"});
       haptic("success");
       if (M.cur && M.cur.id === mo.id) { M.cur.status = "queued"; M.cur.can = {go: false, cancel: false, again: false, sound: false, track: false}; }
       M.picker = null; M.list = null;
     } catch (e) {
       if (e.status === 402) { haptic("warning"); openCard({type: "nocredits", need: e.need !== undefined ? e.need : mo.cost, have: e.have !== undefined ? e.have : mo.credits, message: e.message}); }
-      else { handleError(e, goMontage); if (e.status === 409) loadCurrent(true); }
-    } finally { M.busy = false; mainProgress(false); if (S.tab === "montage" && !S.card) render(); }
+      else { handleError(e); if (e.status === 409 || e.status === 0) loadCurrent(true); }
+    } finally { M.busy = M.savingWish = false; mainProgress(false); if (S.tab === "montage" && !S.card) render(); }
   }
   async function cancelMontage() {
     const M = S.montage, mo = M.cur;
@@ -961,7 +990,7 @@
       box.appendChild(section(null, [
         spinner(null),
         h("p", {class: "title center"}, [mo.status === "queued" ? "⏳ В очереди — скоро начну" : "⏳ Монтирую · обычно 1–3 минуты"]),
-        h("p", {class: "hint center"}, ["Скачиваю клипы → расшифровываю речь → собираю монтажный лист → монтирую → проверяю. Прогресс и готовый ролик пришлю в чат, здесь обновлю статус."])
+        h("p", {class: "hint center"}, [DEMO ? "Демо показывает смену статусов. Файл в чат не отправляется." : "Скачиваю клипы → расшифровываю речь → собираю монтажный лист → монтирую → проверяю. Прогресс и готовый ролик пришлю в чат, здесь обновлю статус."])
       ]));
       if (mo.sound && mo.music === "trend") box.appendChild(section("Звук", [h("div", {class: "name"}, ["🎶 " + mo.sound.name]), mo.sound.bpm ? h("div", {class: "meta"}, [mo.sound.bpm + " BPM"]) : null]));
       setPoll("progress", () => inCard ? pollCardMontage(mo.id) : pollMontage(mo.id), 3000);
@@ -971,7 +1000,7 @@
       if (res.style && res.style !== "auto") head.push(styles[res.style] ? styles[res.style].toLowerCase() : res.style);
       box.appendChild(section(null, [
         h("p", {class: "title", style: "margin:0 0 6px"}, [head.join(" · ")]),
-        h("p", {class: "lead"}, ["🎥 Ролик — в чате с ботом. ", h("button", {class: "lnk", onclick: () => openBot()}, ["Открыть чат"])]),
+        DEMO ? h("p", {class: "lead"}, ["Демо завершено. В реальном заказе ролик придёт в чат с ботом."]) : h("p", {class: "lead"}, ["🎥 Ролик — в чате с ботом. ", h("button", {class: "lnk", onclick: () => openBot()}, ["Открыть чат"])]),
         (res.notes || []).length ? h("ul", {class: "notes"}, res.notes.map((n) => h("li", null, [String(n)]))) : null
       ]));
       const mode = res.mode || mo.music;
@@ -1014,7 +1043,7 @@
   }
   function renderHistory() {
     const M = S.montage;
-    if (M.list === null && !M.listLoading) loadHistory();
+    if (M.list === null && !M.listLoading && !M.listError) loadHistory();
     const box = section("История", []);
     if (M.list === null) { box.appendChild(M.listError ? h("p", {class: "warn"}, ["Историю не загрузил. ", h("button", {class: "lnk", onclick: loadHistory}, ["Повторить"])]) : skeleton(2)); return box; }
     if (!M.list.length) { box.appendChild(h("p", {class: "hint", style: "margin:0"}, ["Прошлых монтажей пока нет."])); return box; }
@@ -1062,12 +1091,16 @@
     } catch (e) { if (e.status === 401) { showAuth(); return; } }
     if (S.card && S.card.type === "montage" && S.card.id === id) render();
   }
+  function openPacks() {
+    S.profile.packsOpen = true;
+    go("profile");
+  }
   function renderNoCredits(card) {
     const me = S.me, need = card.need, have = card.have !== undefined ? card.have : me.credits;
     const text = card.paidOnly
       ? "Для замены героя нужно " + need + ", доступно " + have + "."
       : need !== undefined ? "Нужно " + plural(need, "кредит", "кредита", "кредитов") + ", у тебя " + have + "." : (card.message || "Не хватает кредитов.");
-    const box = stateBox("💳", card.paidOnly ? "Не хватает кредитов для замены" : "Не хватает кредитов", text + " Пополнить можно звёздами Telegram или USDT — пакеты в профиле.", [
+    const box = stateBox("💳", card.paidOnly ? "Не хватает кредитов для замены" : "Не хватает кредитов", text + " Доступные способы пополнения есть в профиле.", [
       h("button", {class: "act primary", onclick: () => { S.profile.packsOpen = true; S.card = null; go("profile"); }}, ["Пополнить"]),
       h("button", {class: "act", onclick: closeCard}, ["Назад"])
     ]);
@@ -1437,7 +1470,7 @@
     if (sub) subKids.push(h("p", null, ["✅ " + swapWho(sub)]));
     const who = keepInput(h("input", {type: "text", "aria-label":"На кого заменить", placeholder: "Например, серая крыса", value: W.text || "", maxlength: "80", autocomplete: "off"}));
     who.addEventListener("input", () => { W.text = who.value; });
-    who.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); swapSubject(); } });
+    who.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); dropFocus(); swapSubject(); } });
     const photos = sub?.photos || [], max = lim.max_photos || 4;
     const failures = W.photoDraft === sw.id ? W.photoErrors || [] : [];
     subKids.push(h("button", {class:"act primary",disabled:W.busy || (photos.length >= max && photos.every(p=>p.available !== false)) || failures.some(e=>e.remaining),onclick:()=>{
@@ -1505,7 +1538,7 @@
       srcKids.push(h("div", {class: "chips"}, [h("button", {class: "act primary", disabled: W.busy, onclick: () => swapVideoPicker.click()}, ["➕ Выбрать видео"])]));
       const input = keepInput(h("input", {type: "url", inputmode: "url", placeholder: "или ссылка на ролик", value: W.link || "", autocomplete: "off"}));
       input.addEventListener("input", () => { W.link = input.value; });
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); swapLink(); } });
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); dropFocus(); swapLink(); } });
       srcKids.push(h("div", {class: "field inline"}, [input, h("button", {class: "act", disabled: W.busy, onclick: swapLink}, [W.busy && !W.up ? "…" : "Скачать"])]));
     }
     box.appendChild(section("1. Ролик", srcKids));
@@ -1545,10 +1578,12 @@
     // цена
     if (sw.cost !== null && sw.cost !== undefined) box.appendChild(section("Цена", [h("p", null, [plural(sw.cost, "кредит", "кредита", "кредитов") +
       " = " + Math.ceil(src.duration - 1e-6) + " с × " + sw.price_per_s + " кр. за секунду. Если не получится — кредиты вернутся."]),
-      h("p", {class: "hint"}, ["Занимает " + (sw.quality === "lite" ? "5–10" : "10–20") + " минут. Готовый ролик придёт в чат с ботом."]),
-      h("p", {class: paid < sw.cost ? "warn" : "hint"}, ["Доступно для замены: " + paid + " кр."]),
-      paid < sw.cost ? h("div", {class: "acts"}, [h("button", {class: "act primary", onclick: () => { S.profile.packsOpen = true; S.card = null; go("profile"); }}, ["⭐ Купить кредиты"])]) : null]));
-    setButtons({text: "Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""), active: !!sw.can.go && !W.busy && !(cast && castDraft(sw).edits.size), onClick: swapGo},
+      h("p", {class: "hint"}, [DEMO ? "В демо можно проверить заказ без списания денег." : "Занимает " + (sw.quality === "lite" ? "5–10" : "10–20") + " минут. Готовый ролик придёт в чат с ботом."]),
+      h("p", {class: paid < sw.cost ? "warn" : "hint"}, ["Доступно для замены " + paid + " кр." +
+        (paid < sw.cost ? " Не хватает " + (sw.cost - paid) + " кр." : "")])]));
+    const low = Boolean(sw.cost && paid < sw.cost);
+    setButtons({text: low ? "Пополнить баланс" : "Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""),
+      active: (low || !!sw.can.go) && !W.busy && !(cast && castDraft(sw).edits.size), onClick: low ? openPacks : swapGo},
       {text: "Отмена", active: !W.busy, onClick: swapCancel});
     return box;
   }
@@ -1557,13 +1592,13 @@
     if (sw.status === "queued" || sw.status === "running") {
       const p = sw.progress || {}, pct = p.total ? Math.round(100 * (p.done || 0) / p.total) : 0;
       box.appendChild(stateBox("⏳", sw.status === "queued" ? "В очереди" : (p.title || "Меняю героя"),
-        (p.total ? "Шаг: " + (p.done || 0) + " из " + p.total + ". " : "") + "Это занимает 10–20 минут — можно закрыть приложение, ролик придёт в чат.", null));
+        DEMO ? "Показываем ход тестового заказа. В чат ничего не отправится." : (p.total ? "Шаг: " + (p.done || 0) + " из " + p.total + ". " : "") + "Это занимает 10–20 минут — можно закрыть приложение, ролик придёт в чат.", null));
       if (p.total) box.appendChild(section(null, [h("div", {class: "up"}, [h("div", {class: "bar"}, [h("i", {style: "width:" + pct + "%"})])])]));
       setPoll("swap", () => pollSwap(sw.id), 4000);
     } else if (sw.status === "done") {
       const r = sw.result || {};
-      box.appendChild(stateBox("✅", "Готово", "Ролик" + (r.who ? " с героем «" + r.who + "»" : "") + (r.duration ? " (" + mmss(r.duration) + ")" : "") + " отправил в чат с ботом.",
-        [h("button", {class: "act primary", onclick: () => openBot()}, ["Открыть чат"]), h("button", {class: "act", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
+      box.appendChild(stateBox("✅", "Готово", DEMO ? "Тестовая замена завершена. Файл в чат не отправляется." : "Ролик" + (r.who ? " с героем «" + r.who + "»" : "") + (r.duration ? " (" + mmss(r.duration) + ")" : "") + " отправил в чат с ботом.",
+        [DEMO ? null : h("button", {class: "act primary", onclick: () => openBot()}, ["Открыть чат"]), h("button", {class: "act", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
       const redo = renderSwapRedo(sw);
       if (redo) box.appendChild(redo);
     } else if (sw.status === "error") {
@@ -1653,12 +1688,13 @@
 
   function renderSwapCard(card = {}) {
     const W = S.swap, root = h("div");
-    if (!card.id) root.appendChild(h("button", {class: "color-entry", onclick: () => openCard({type: "anime"})}, [
+    const anime = () => h("button", {class: "color-entry", onclick: () => openCard({type: "anime"})}, [
       h("span", {class: "color-entry-icon", "aria-hidden": "true"}, ["✦"]),
-      h("span", null, [h("strong", null, ["Аниме по описанию"]), h("small", null, ["Выбери стиль и придумай сцену"])]),
+      h("span", null, [h("strong", null, ["Аниме по описанию"]),
+        h("small", null, [S.animeDraft?.prompt ? "Продолжить с моим описанием" : "Выбери стиль и придумай сцену"])]),
       h("span", {"aria-hidden": "true"}, ["›"]),
-    ]));
-    const head = (sub) => h("div", {class: "top generation-top"}, [h("div", null, [h("h1", null, ["Генерация"]), sub ? h("div", {class: "sub"}, [sub]) : null]), creditsBadge()]);
+    ]);
+    const head = (sub) => h("div", {class: "top generation-top"}, [h("div", null, [h("h1", null, ["Генерация"]), sub ? h("div", {class: "sub"}, [sub]) : null]), creditsBadge(true)]);
     if (!card.id && W.historyId) {
       W.historyId = null; W.cur = undefined; W.error = null;
     }
@@ -1668,10 +1704,11 @@
     else if (W.cur === undefined && !W.loading && !W.error) loadSwap(false);
     if (W.error) { root.appendChild(head("ошибка")); root.appendChild(errorBox(W.error, () => { W.error = null; W.cur = undefined; card.loaded = false; render(); })); return root; }
     if (W.cur === undefined) { root.appendChild(head("загружаю…")); root.appendChild(skeleton(4)); return root; }
-    if (W.info && !W.info.enabled) { root.appendChild(head("скоро")); root.appendChild(stateBox("🛠", "Пока выключено", "Замена героя скоро появится.", null)); return root; }
+    if (W.info && !W.info.enabled) { root.appendChild(head("скоро")); if (!card.id) root.appendChild(anime()); root.appendChild(stateBox("🛠", "Пока выключено", "Замена героя скоро появится.", null)); return root; }
     const sw = W.cur;
     if (!sw) {
       root.appendChild(head());
+      if (!card.id) root.appendChild(anime());
       root.appendChild(h("section", {class: "generation-intro"}, [
         icon("generation"),
         h("h2", null, ["Замени героя в видео"]),
@@ -1680,6 +1717,7 @@
       ]));
     } else if (sw.status === "draft") { root.appendChild(head("черновик")); root.appendChild(renderSwapDraft(sw)); }
     else { root.appendChild(head(SWAP_STATUS[sw.status] || sw.status)); root.appendChild(renderSwapState(sw)); }
+    if (sw && !card.id) root.appendChild(anime());
     root.appendChild(section("Готовый сюжет", [h("button", {class: "act", onclick: () => openCard({type: "story"})}, ["Бегемот в кафе · 6 с"])]));
     root.appendChild(renderSwapHistory());
     return root;
@@ -1687,17 +1725,20 @@
 
 
   function discoveryState(tab, state, path, empty) {
-    if (!state.loaded && !state.loading && !state.error) loadDiscovery(tab, state, path);
+    if (!state.loaded && !state.loading && !state.error) loadDiscovery(tab, state, path, false);
     if (state.error) return errorBox(state.error, () => loadDiscovery(tab, state, path));
     if (state.loading) return skeleton(3);
-    if (!state.items.length) return stateBox("Instagram", empty,
-      state.stale || state.unavailable ? "Примеры с устаревшими или недоступными метриками скрыты." : "Подборка появится после проверки данных.");
+    if (!state.items.length) return stateBox(icon(tab), empty,
+      state.stale || state.unavailable ? "Примеры с устаревшими или недоступными метриками скрыты." : "Подборка появится после проверки данных.",
+      [h("button", {class: "act", onclick: () => loadDiscovery(tab, state, path)}, ["Обновить"])]);
     return null;
   }
 
-  async function loadDiscovery(tab, state, path) {
+  async function loadDiscovery(tab, state, path, repaint = true) {
+    if (state.loading) return;
     state.loading = true; state.error = null; state.items = [];
-    if (S.tab === tab && !S.card) render();
+    // При входе во вкладку экран уже строится. Повторный render добавил бы вторую форму.
+    if (repaint && S.tab === tab && !S.card) render();
     try {
       const result = await api(path);
       state.items = result.source === "instagram" ? result.items || [] : [];
@@ -1763,11 +1804,11 @@
     return root;
   }
   function renderLinkForm(st, placeholder, label, submit, hint) {
-    const input = keepInput(h("input", {type: "url", inputmode: "url", placeholder, value: st.link || "", autocomplete: "off"}));
+    const input = keepInput(h("input", {type: "url", inputmode: "url", "aria-label": placeholder, placeholder: "https://…", value: st.link || "", autocomplete: "off"}));
     input.addEventListener("input", () => { st.link = input.value; });
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); dropFocus(); submit(); } });
     const btn = h("button", {class: "act primary", disabled: st.linkBusy, onclick: submit}, [st.linkBusy ? "…" : label]);
-    return section(null, [h("div", {class: "field inline"}, [input, btn]), hint ? h("p", {class: "hint"}, [hint]) : null]);
+    return section(placeholder, [h("div", {class: "field inline"}, [input, btn]), hint ? h("p", {class: "hint"}, [hint]) : null]);
   }
   async function submitLink(referenceUrl) {
     const T = S.trends, url = (typeof referenceUrl === "string" ? referenceUrl : (T.link || "")).trim();
@@ -1869,7 +1910,7 @@
   // ---------- Радар ----------
   function renderRadarTab() {
     const R = S.radar, root = h("div");
-    if (R.items === null && !R.loading) loadRadar();
+    if (R.items === null && !R.loading && !R.error) loadRadar();
     const n = R.items ? R.items.length : (S.me.radar_count || 0);
     root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Радар"]), h("div", {class: "sub"}, [n + " из " + R.max + " · напишу, когда у автора залетит"])])]));
     root.appendChild(renderLinkForm(R, "Ссылка на канал YouTube или профиль TikTok", "Добавить", addRadar, null));
@@ -1952,6 +1993,8 @@
       h("div", {class: "row"}, [h("div", {class: "lbl"}, [h("span", {class: "bignum"}, [String(me.credits)]), h("small", null, ["разбор " + prices.analysis + " · сценарий " + prices.script + " · монтаж " + prices.montage + " кр."]),
         h("small", null, ["из них на генерацию и замену: " + paidCredits() + " кр."])]),
         h("button", {class: "act primary", onclick: () => { P.packsOpen = !P.packsOpen; haptic(); render(); }}, [P.packsOpen ? "Скрыть" : "Пополнить"])]),
+      ...(me.packages || []).map(p => h("p", {class:"hint"},
+        [(p.kind === "generation" ? p.remaining + " ролик" : p.remaining + " кр.") + " · до " + new Date(p.expires_at).toLocaleString("ru-RU")])),
       P.packsOpen ? renderPacks() : null,
       h("div", {class: "acts"}, [h("button", {class: "act", onclick: () => { P.ledgerOpen = !P.ledgerOpen; haptic(); if (P.ledgerOpen && P.ledger === undefined) loadLedger(); render(); }}, [P.ledgerOpen ? "Скрыть историю" : "История списаний"])]),
       P.ledgerOpen ? renderLedger() : null
@@ -1960,11 +2003,11 @@
       h("button", {class: "act", onclick: () => openCard({type: "keys"})}, "Открыть"))));
     if (!DEMO) root.appendChild(trialPromoEntry());
     // ниша
-    root.appendChild(section("Ниша", row(me.niche ? me.niche.title : "не выбрана", me.niche && me.niche.custom ? "своя ниша" : "по ней собираю тренды и подборки",
+    root.appendChild(section("Ниша", row(me.niche ? me.niche.title : "не выбрана", me.niche && me.niche.custom ? "своя ниша" : "учитываю при подготовке сценариев",
       h("button", {class: "act", onclick: () => openCard({type: "niche"})}, ["Сменить"]))));
     // о себе
     const aboutDraft = P.aboutDraft === null ? (me.about || "") : P.aboutDraft;
-    const ta = keepInput(h("textarea", {rows: 3, maxlength: 500, placeholder: "Кто ты, о чём снимаешь, для кого — так подборки и сценарии точнее"}));
+    const ta = keepInput(h("textarea", {rows: 3, maxlength: 500, "aria-label":"О себе", placeholder: "Кто ты, о чём снимаешь, для кого — так сценарии будут точнее"}));
     ta.value = aboutDraft;
     const saveAbout = h("button", {class: "act", disabled: aboutDraft.trim() === (me.about || "").trim() || P.savingAbout, onclick: () => patchMe({about: ta.value.trim()}, () => { P.aboutDraft = null; toast("Сохранил"); })}, [P.savingAbout ? "Сохраняю…" : "Сохранить"]);
     ta.addEventListener("input", () => { P.aboutDraft = ta.value; saveAbout.disabled = ta.value.trim() === (me.about || "").trim(); });
@@ -1974,14 +2017,13 @@
     // час подборки
     const tz = me.tz_offset !== undefined && me.tz_offset !== null ? " (UTC" + (me.tz_offset >= 0 ? "+" : "") + me.tz_offset + ")" : "";
     root.appendChild(section("Подборка трендов", [
-      h("p", {class: "hint", style: "margin:0 0 10px"}, ["Каждый день в выбранный час присылаю подборку в чат" + tz + "."]),
+      h("p", {class: "hint", style: "margin:0 0 10px"}, ["Если есть новые Reels, пришлю их в чат в выбранный час" + tz + "."]),
       h("div", {class: "chips"}, HOURS.concat(HOURS.includes(me.digest_hour) || me.digest_hour === undefined ? [] : [me.digest_hour]).sort((a, b) => a - b).map((hr) =>
         h("button", {class: "chip", "aria-pressed": String(me.digest_hour === hr), onclick: () => { if (me.digest_hour !== hr) patchMe({digest_hour: hr}); }}, [("0" + hr).slice(-2) + ":00"])))
     ]));
     // алерты
     root.appendChild(section(null, [
       row("Алерты радара", "Пишу, когда у автора из радара залетает ролик · в радаре " + (me.radar_count || 0), sw(!!me.alerts, "Алерты радара", () => patchMe({alerts: !me.alerts}))),
-      me.is_admin ? row("Вшивать тренд-звук", "Админ: звук в самом файле вместо подсказки для Instagram", sw(!!me.embed_trend, "Вшивать тренд-звук", () => patchMe({embed_trend: !me.embed_trend}))) : null
     ]));
     root.appendChild(h("p", {class: "foot"}, ["Вопросы и помощь: ", me.support ? h("button", {class: "lnk", onclick: () => openLink("https://t.me/" + String(me.support).replace(/^@/, ""))}, [me.support]) : "в чате с ботом"]));
     return root;
@@ -1989,8 +2031,17 @@
   function renderPacks() {
     const packs = S.me.stars_packs || [], upacks = S.me.usdt_packs || [], P = S.profile;
     if (P.usdt) return renderUsdtInvoice();
-    if (!packs.length && !upacks.length) return h("p", {class: "hint"}, ["Пакетов пока нет — напиши в поддержку."]);
+    const monthly = S.me.monthly_plans || [];
+    if (!packs.length && !upacks.length && !monthly.length) return h("p", {class: "hint"}, ["Пакетов пока нет — напиши в поддержку."]);
     const out = [];
+    if (monthly.length) out.push(section("Пакеты на 30 дней", [
+      h("p", {class:"hint"}, ["СБП на сайте ReelseeX. Продление вручную."]),
+      ...monthly.map(p => h("details", null, [
+        h("summary", null, [new Intl.NumberFormat("ru-RU").format(p.kopecks / 100) + " ₽ · " +
+          (p.kind === "generation" ? "1 обычный ролик" : p.credits + " кр.")]),
+        h("ul", null, p.examples.map(example => h("li", null, [example.count + " × " + example.label])))
+      ]))
+    ]));
     if (packs.length) out.push(h("div", {class: "packs"}, packs.map((p) => h("button", {class: "pack", disabled: P.paying, onclick: () => buyPack(p)}, [
       h("b", null, [plural(p.credits, "кредит", "кредита", "кредитов")]), h("span", null, ["⭐ " + p.stars]),
       h("small", null, [Math.round((p.stars / p.credits) * 10) / 10 + " ⭐ за кредит"])
@@ -2057,7 +2108,7 @@
     try {
       const r = await api("/pay/invoice", {method: "POST", body: {credits: p.credits}});
       if (!r || !r.url) throw {status: 0, message: "Сервер не вернул ссылку на счёт"};
-      if (tg && tg.openInvoice) {
+      if (!DEMO && tg && tg.openInvoice) {
         tg.openInvoice(r.url, (status) => {
           if (status === "paid") { haptic("success"); toast("Оплата прошла — начисляю кредиты"); setTimeout(reloadMe, 800); setTimeout(reloadMe, 4000); }
           else if (status === "failed") { haptic("error"); toast("Оплата не прошла"); }
@@ -2096,7 +2147,19 @@
     finally { P.savingAbout = false; render(); }
   }
   async function reloadMe() {
-    try { const me = await api("/me"); if (me) S.me = me; if (S.tab === "profile" && !S.card) render(); }
+    try {
+      const me = await api("/me");
+      if (!me) return;
+      const changed = me.credits !== S.me?.credits || me.paid_credits !== S.me?.paid_credits;
+      S.me = me;
+      if (S.montage.cur) S.montage.cur.credits = me.credits;
+      if (S.swap.cur) Object.assign(S.swap.cur, {credits: me.credits, paid_credits: paidCredits()});
+      if (changed) {
+        S.profile.ledger = undefined;
+        if (S.profile.ledgerOpen) loadLedger();
+      }
+      if (!S.card && (S.tab === "profile" || (changed && ["generation", "montage"].includes(S.tab)))) render();
+    }
     catch (e) { if (e.status === 401) showAuth(); }
   }
   function renderNicheCard() {
@@ -2109,7 +2172,7 @@
     const changed = d.slug ? !(me.niche && me.niche.slug === d.slug) : d.custom.trim().length >= 2 && !(me.niche && me.niche.custom && me.niche.title === d.custom.trim());
     setButtons({text: st.nicheSaving ? "Сохраняю…" : "Сохранить нишу", active: changed && !st.nicheSaving, onClick: async () => {
       st.nicheSaving = true; mainProgress(true); render();
-      try { S.me = await api("/me", {method: "PATCH", body: d.slug ? {niche_slug: d.slug} : {custom_niche: d.custom.trim()}}); S.trends.loaded = false; S.trends.items = []; haptic("success"); st.nicheDraft = undefined; closeCard(); toast("Ниша обновлена — собираю тренды"); }
+      try { S.me = await api("/me", {method: "PATCH", body: d.slug ? {niche_slug: d.slug} : {custom_niche: d.custom.trim()}}); S.trends.loaded = false; S.trends.items = []; haptic("success"); st.nicheDraft = undefined; closeCard(); toast("Ниша обновлена"); }
       catch (e) { handleError(e); }
       finally { st.nicheSaving = false; mainProgress(false); render(); }
     }}, null);

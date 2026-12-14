@@ -82,6 +82,7 @@
       after.hidden = split.hidden = true;
       comparison.classList.add("single");
       result.replaceChildren();
+      status.textContent = "";
     }
     function loadVideo() {
       invalidate();
@@ -132,6 +133,8 @@
     async function loadReference() {
       const file = refInput.files[0];
       if (!file) return;
+      invalidate();
+      palette = null; look = "reference"; sync();
       if (file.size > 10 * 1024 ** 2) {
         status.textContent = "Фото должно весить до 10 МБ.";
         return;
@@ -143,7 +146,7 @@
         if (disposed) return;
         look = "reference";
         invalidate();
-        status.textContent = "Выбран свой референс.";
+        status.textContent = frame ? "Выбран свой референс." : "Референс выбран. Добавь видео для обработки.";
       } catch {
         status.textContent = "Не удалось открыть референс. Попробуй JPEG или PNG.";
       } finally { busy = false; sync(); }
@@ -197,6 +200,7 @@
     sync();
     return h("section", {class: "color-panel"}, [
       h("h1", null, ["Цвет по референсу"]),
+      demo ? h("p", {class:"hint"}, ["Здесь можно посмотреть стили. Загрузка видео и сохранение MP4 доступны в Telegram."]) : null,
       h("label", {class: "color-upload"}, ["Выбрать видео", videoInput, h("small", null, ["MP4 или MOV · до 45 с и 40 МБ"])]),
       h("div", {class: "color-grid", "aria-label": "Кинонаборы"}, cards),
       h("label", {class: "color-upload"}, ["Свой кадр", refInput]),

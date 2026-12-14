@@ -144,17 +144,16 @@
     return parts.length ? parts.slice(0, 4).join(" · ") : null;
   }
   function montageOut(mo, warnings) {
-    const snd = mo.sound_id ? byId(sounds, mo.sound_id) : null;
     const done = mo.status === "done", fin = done || mo.status === "error";
-    const result = mo.result ? Object.assign({}, mo.result, {sound: snd && mo.music === "trend" ? soundBrief(snd) : null}) : null;
+    const result = mo.result ? Object.assign({}, mo.result, {sound: null, trend_hint: null}) : null;
     return {
       id: mo.id, status: mo.status, cost: PRICES.montage, credits: user.credits,
       clips: mo.clips.map((c) => Object.assign({src: "chat", name: null}, c)), summary: mo.summary, wish: mo.wish,
       style: mo.style, styles: STYLES, music: mo.own ? "own" : mo.music, own: mo.own, captions: mo.captions,
       embed: user.is_admin ? !!user.embed_trend : null,
-      sound: snd ? soundCard(snd, mo.variant) : null, variant: mo.variant, result, error: mo.error,
+      sound: null, variant: null, result, error: mo.error,
       can: {go: mo.status === "collecting", cancel: mo.status === "collecting", again: fin && mo.clips.length > 0,
-        sound: done && mo.music === "trend" && !mo.own, track: done && mo.music === "library" && !mo.own},
+        sound: false, track: done && mo.music === "library" && !mo.own},
       created_at: mo.created_at, updated_at: mo.updated_at, warnings: warnings || [], limits: Object.assign({}, LIMITS)
     };
   }
@@ -169,10 +168,10 @@
         const mode = mo.own ? "own" : mo.music;
         mo.status = "done"; touch(mo);
         mo.result = {duration: Math.round(Math.min(total, 30) * 10) / 10 || 12, file_id: "demo", style: mo.style === "auto" ? "sport" : mo.style,
-          notes: mode === "trend" && !mo.sound_id ? ["Трендовых звуков с готовым разбором не нашлось — смонтировал без привязки к ритму."] : [],
+          notes: mode === "trend" ? ["Звук из Reels можно добавить при публикации в Instagram."] : [],
           mode, track: mode === "library" ? {id: 7 + (mo.seed || 0), title: ["Sunny Steps", "Night Drive", "Soft Focus"][(mo.seed || 0) % 3], author: "Free Beats", source: "library"}
             : mode === "own" ? {title: mo.own, source: "user"} : null,
-          trend_hint: mode === "trend" && mo.sound_id ? "В Instagram: Аудио → вставь название → начало с 0:14 → громкость оригинала 0. Склейки лягут в бит." : null};
+          trend_hint: null};
       }, 3000);
     }, 1500);
   }

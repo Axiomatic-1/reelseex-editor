@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Reelseex</title>
 <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
@@ -74,7 +74,7 @@
 html { background: var(--bg); }
 html, body { margin: 0; color: var(--fg); font: 16px/1.4 var(--font); }
 body {
-  min-height: 100vh;
+  min-height: 100vh; max-width: 760px; margin-inline: auto;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-top: calc(var(--tg-content-safe-area-inset-top, 0px) + 12px);
@@ -101,11 +101,11 @@ i { font-style: italic; }
 .brand .word { font: 700 20px/1 var(--display); letter-spacing: -.03em; }
 .brand .word b { color: var(--accent-text); font-weight: 800; }
 :root[data-theme="light"] .brand .word b { background: var(--accent); border-radius: 6px; padding: 0 3px; }
-.hero { text-align: center; padding: 18px 8px 26px; }
-.hero img { width: 92px; height: 92px; border-radius: 28px; display: block; margin: 0 auto 18px; box-shadow: 0 18px 50px rgba(200, 255, 61, .30); }
-.hero h1 { margin: 0; font: 800 30px/1.08 var(--display); letter-spacing: -.035em; }
+.hero { display:flex; align-items:center; gap:16px; padding: 8px 0 18px; }
+.hero img { width:58px; height:58px; border-radius:17px; box-shadow:0 10px 24px rgba(200,255,61,.15); }
+.hero h1 { margin:0; font:800 25px/1.1 var(--display); letter-spacing:-.035em; }
 .hero h1 b { color: var(--accent-text); }
-.hero p { margin: 10px auto 0; max-width: 30ch; color: var(--hint); font-size: 15px; }
+.hero p { margin: 5px 0 0; max-width: 30ch; color: var(--hint); font-size: 15px; }
 
 /* шапка экрана */
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 2px 16px; }
@@ -132,12 +132,12 @@ i { font-style: italic; }
 .strip.empty { height: auto; min-height: 76px; border: 1.5px dashed var(--stroke); border-radius: var(--radius); color: var(--hint); align-items: center; justify-content: center; font-size: 14px;
   padding: 14px 16px; text-align: center; background: var(--card); }
 .clips { display: flex; flex-wrap: wrap; gap: 8px; }
-.clipc { display: flex; align-items: center; gap: 7px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--chip); border: 1px solid var(--stroke); font-size: 14px; }
+.clipc { display: flex; align-items: center; gap: 7px; padding: 3px 3px 3px 10px; border-radius: 12px; background: var(--chip); border: 1px solid var(--stroke); font-size: 14px; }
 .clipc .n { font: 700 12px/1 var(--display); color: var(--accent-text); }
 .clipc .d { font-variant-numeric: tabular-nums; }
-.clipc .x, .item .x { width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: var(--danger); font-size: 18px; flex: none;
+.clipc .x, .item .x { width: 40px; height: 40px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: var(--danger); font-size: 18px; flex: none;
   background: color-mix(in srgb, var(--danger) 12%, transparent); }
-.clipc .nm { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hint); }
+.clipc .nm { max-width: min(34vw,220px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hint); }
 /* загрузка клипов из приложения: строка на файл — имя, процент, полоса */
 .ups { margin-top: 10px; }
 .up { font-size: 13.5px; }
@@ -283,7 +283,7 @@ textarea::placeholder, input::placeholder { color: var(--hint); }
 .foot { color: var(--hint); font-size: 13px; text-align: center; margin: 6px 0 12px; }
 
 /* таббар — плавающая стеклянная капсула; нижняя панель — замена MainButton вне Telegram */
-.tabbar { position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--safe-b)); z-index: 20; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: var(--tabbar-h);
+.tabbar { max-width:736px; margin-inline:auto; position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--safe-b)); z-index: 20; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: var(--tabbar-h);
   padding: 0 6px; background: var(--glass); border: 1px solid var(--stroke); border-radius: 24px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(22px) saturate(1.4);
   backdrop-filter: blur(22px) saturate(1.4); }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--hint); font-size: 10.5px; font-weight: 600; text-align: center;
@@ -305,11 +305,11 @@ textarea::placeholder, input::placeholder { color: var(--hint); }
 .tab .ico svg { width: 22px; height: 22px; display: block; }
 .tab[aria-current="page"] { color: var(--fg); font-weight: 700; }
 .tab[aria-current="page"] .ico { background: var(--accent); color: var(--on-accent); box-shadow: var(--glow); }
-.bottombar { position: fixed; left: 0; right: 0; bottom: var(--safe-b); z-index: 21; display: flex; gap: 8px; padding: 10px max(16px, env(safe-area-inset-left, 0px)); }
+.bottombar { max-width:760px; margin-inline:auto; background:var(--bg); box-shadow:0 -8px 18px -8px var(--bg); position: fixed; left: 0; right: 0; bottom: var(--safe-b); z-index: 21; display: flex; gap: 8px; padding: 10px max(16px, env(safe-area-inset-left, 0px)); }
 body.tabs-on .bottombar { bottom: calc(var(--tabbar-h) + 14px + var(--safe-b)); }
-.bar-btn { flex: 1 1 0; padding: 15px; border-radius: 18px; background: var(--glass); border: 1px solid var(--stroke); color: var(--fg); font-weight: 700; font-size: 16px; text-align: center;
+.bar-btn { flex: 0 0 auto; padding: 14px; min-height:50px; border-radius: 18px; background: var(--glass); border: 1px solid var(--stroke); color: var(--fg); font-weight: 700; font-size: 16px; text-align: center;
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); transition: transform .1s; }
-.bar-btn.primary { flex: 2 1 0; background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--glow); }
+.bar-btn.primary { flex: 1 1 auto; background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--glow); }
 
 /* тосты */
 #toasts { position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar-h) + 26px + var(--safe-b)); z-index: 30; display: flex; justify-content: center; pointer-events: none; }
@@ -329,18 +329,38 @@ body.tabs-on .bottombar { bottom: calc(var(--tabbar-h) + 14px + var(--safe-b)); 
 .cast-slot .hero-photos { margin: 0; }
 .cast-field { display: grid; gap: 6px; }
 .cast-options { margin-top: 10px; }
+/* Свободное место под плавающими действиями и вкладками. */
+html { scroll-padding-block: 16px calc(164px + var(--safe-b)); }
+body.tabs-on .bottombar::after { content:""; position:absolute; inset:100% 0 auto; height:calc(var(--tabbar-h) + 14px + var(--safe-b)); background:var(--bg); pointer-events:none; }
+body.tabs-on .tabbar { z-index:22; background:var(--card); }
+body.has-bar #toasts { bottom:calc(var(--tabbar-h) + 104px + var(--safe-b)); }
+body.has-bar:not(.tabs-on) #toasts { bottom:calc(94px + var(--safe-b)); }
+.bar-btn:disabled { background:var(--card-hi); color:var(--hint); opacity:1; box-shadow:none; border-color:var(--stroke); }
+.chip,.act,.segc button { min-height:44px; }
+button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
+.state .big .ico svg { display:block; width:36px; height:36px; color:var(--accent-text); }
+.understood,.lead,.hint,.top h1,.item { overflow-wrap:anywhere; }
+@media (max-width:380px) {
+  .bar-btn { font-size:14px; padding:12px 9px; }
+  .credits { padding-inline:7px; }
+  .top { gap:8px; }
+  .top h1 { font-size:22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
 </style>
-<link rel="stylesheet" href="./color.css?v=ig-trends-1">
+<link rel="stylesheet" href="./color.css?v=ux-2">
 </head>
 <body>
 <main id="view" class="view"></main>
 <nav id="tabbar" class="tabbar" aria-label="Разделы" hidden></nav>
-<div id="toasts"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 <script src="./admin.js?v=studio-keys-1"></script>
-<script src="./color.js"></script>
-<script src="./anime.js?v=3"></script>
+<script src="./color.js?v=2"></script>
+<script src="./anime.js?v=4"></script>
 <script src="./studio-keys.js?v=1"></script>
-<script src="./demo.js?v=wan-models-1"></script>
-<script src="./app.js?v=studio-revana-121"></script>
+<script src="./demo.js?v=ux-2"></script>
+<script src="./app.js?v=monthly-packages-1"></script>
 </body>
 </html>

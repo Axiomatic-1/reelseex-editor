@@ -1,5 +1,16 @@
 .color-entry{display:flex;width:100%;gap:12px;align-items:center;text-align:left;padding:14px;margin:0 0 16px;border:1px solid #5b778a77;border-radius:18px;background:linear-gradient(115deg,#103032,#131f2e);color:#eaf7ff}
 .color-entry strong,.color-entry small{display:block}.color-entry small{color:#abcbd7;margin-top:3px}.color-entry>span:last-child{margin-left:auto;font-size:24px}.color-entry-icon{font-size:25px;color:#93ffd6}
+.color-panel,.anime-panel,.color-upload{grid-template-columns:minmax(0,1fr)}
+.color-panel>*,.anime-panel>*,.color-upload>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.color-panel input[type=file]{width:100%;min-height:44px}
+.color-panel input[type=range]{min-height:36px;margin:0}
+.color-panel .btn,.anime-prices button{min-height:44px}
+.color-panel .muted:empty,.anime-panel [role=status]:empty{display:none}
+.color-entry:focus-visible,.color-look:focus-visible{outline:2px solid var(--accent-text);outline-offset:3px}
+@media (max-width:360px) {
+  .color-panel h1,.anime-panel h1{font-size:23px}
+  .color-panel .color-actions .btn,.color-result a.btn{width:100%}
+}
 .color-panel{display:grid;gap:14px;padding-bottom:24px}.color-panel h1{margin:0}.color-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .color-look{display:flex;flex-direction:column;text-align:left;overflow:hidden;padding:0 0 11px;background:#1a222e;color:#eef6fa;border:2px solid transparent;border-radius:15px;min-width:0}
 .color-look[aria-pressed=true]{border-color:#9ff4da}.color-look img{width:100%;aspect-ratio:3/2;object-fit:cover;background:#31434d}

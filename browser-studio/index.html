@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101311">
+  <title>Студия ReelseeX</title>
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=6">
+  <script src="/web-studio/static/studio.js?v=6" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
+    <nav aria-label="Разделы"><a href="#gallery">Галерея</a><a href="#composer">Студия</a><a href="#catalog">Цены</a></nav>
+    <button id="account-button" class="outline" type="button">Войти</button></header>
+  <main>
+    <section class="intro">
+      <div><p class="eyebrow">REELSEEX / WEB STUDIO</p><h1>Студия видео<br>и изображений</h1>
+      <p>Выбери стиль или опиши свою идею. Сравни цены без регистрации. После входа получишь точный расчёт.</p>
+      <p id="availability" class="notice" hidden>Сейчас на сайте доступен только расчёт. Запустить генерацию можно в боте.</p></div>
+      <a href="#composer" class="button primary">Новый проект <span aria-hidden="true">↗</span></a>
+    </section>
+    <div class="workspace">
+      <section id="gallery" aria-labelledby="gallery-title">
+        <div class="section-head"><div><p class="eyebrow">ВДОХНОВЕНИЕ</p><h2 id="gallery-title">Галерея стилей</h2></div><span class="quiet">Выбери пример для старта</span></div>
+        <div id="gallery-grid" class="gallery-grid"></div>
+        <section id="catalog" class="catalog" aria-labelledby="catalog-title">
+          <div class="section-head"><div><p class="eyebrow">ВОЗМОЖНОСТИ</p><h2 id="catalog-title">Модели и цены</h2></div></div>
+          <div class="filters" id="filters" aria-label="Фильтр каталога">
+            <button type="button" data-kind="all" aria-pressed="true">Все</button>
+            <button type="button" data-kind="video" aria-pressed="false">Видео</button>
+            <button type="button" data-kind="image" aria-pressed="false">Изображения</button>
+          </div>
+          <div id="model-list"></div>
+          <section id="monthly-catalog" hidden aria-labelledby="monthly-title">
+            <h2 id="monthly-title">Пакеты на 30 дней</h2>
+            <p>Один платёж на 30 дней. Продление вручную. Посмотри, что можно сделать на каждом пакете.</p>
+            <p class="quiet">Примеры в строках — альтернативы. Замену героя рассчитываем отдельно. Режимы доступны в Studio API. Когда запуск в браузере закрыт, обычное видео Happy Wan можно создать в боте.</p>
+            <div id="monthly-plans"></div>
+          </section>
+        </section>
+      </section>
+      <section id="composer" class="composer panel" aria-labelledby="compose-title">
+        <p class="eyebrow">НОВЫЙ ПРОЕКТ</p><h2 id="compose-title">Создай свой кадр</h2>
+        <form id="form" novalidate>
+          <label for="prompt">Описание</label>
+          <textarea id="prompt" rows="4" placeholder="Кто в кадре, что происходит, какой свет и движение?" required minlength="8" maxlength="10000"></textarea>
+          <label for="model">Модель</label><select id="model" required></select>
+          <label for="mode">Режим</label><select id="mode" required></select>
+          <div class="selects"><div><label for="ratio">Формат</label><select id="ratio"></select></div>
+            <div><label for="resolution">Качество</label><select id="resolution" aria-describedby="quality-hint"></select></div>
+            <div id="duration-row"><label for="duration">Длина, с</label>
+              <input id="duration" type="number" inputmode="numeric" step="1" aria-describedby="duration-hint">
+              <small id="duration-hint" class="quiet"></small></div></div>
+          <label id="audio-row" class="check" hidden><input type="checkbox" id="audio" checked> Генерировать звук</label>
+          <p id="quality-hint" class="quiet" hidden></p>
+          <div id="refs-row" hidden><label for="refs">Референсы</label>
+            <div id="refs-drop">
+              <input id="refs" type="file" accept="image/jpeg,image/png,image/webp,video/mp4" aria-describedby="ref-hint" multiple disabled>
+              <p id="ref-hint" class="quiet"></p>
+            </div>
+            <p id="ref-files" class="quiet" role="status"></p>
+            <button type="button" class="outline" id="clear-refs" hidden>Убрать файлы</button></div>
+          <p id="estimate" class="quiet"></p>
+          <p id="checkout-hint" class="quiet"></p>
+          <button id="submit" class="button primary full" type="submit">Рассчитать стоимость</button>
+          <p id="project-status" class="quiet" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+    </div>
+    <section id="profile" class="panel profile" aria-labelledby="profile-title">
+      <p class="eyebrow">ЛИЧНОЕ</p><h2 id="profile-title">Кабинет</h2>
+      <div id="profile-data"><p>История и баланс доступны после входа.</p><button id="profile-login" class="outline" type="button">Войти или зарегистрироваться</button></div>
+    </section>
+  </main>
+  <dialog id="login-dialog" aria-labelledby="login-title">
+    <h2 id="login-title">Вход и регистрация</h2><p>Первый вход создаёт аккаунт. Уже пользуешься ботом? Войди через тот же Telegram.</p>
+    <button id="telegram-login" class="button primary full" type="button">Войти через Telegram</button>
+    <button id="google-login" class="button outline full" type="button">Войти через Google</button>
+    <p id="login-status" class="quiet" role="status"></p><form method="dialog"><button class="outline" type="submit">Закрыть</button></form>
+  </dialog>
+  <dialog id="topup-dialog" aria-labelledby="topup-title">
+    <h2 id="topup-title">Пополнить баланс</h2>
+    <div id="topup-methods"></div>
+    <p id="topup-status" class="quiet" role="status" aria-live="polite"></p>
+    <form method="dialog"><button class="outline" type="submit">Закрыть</button></form>
+  </dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Стоимость проекта</h2>
+    <p id="confirm-details"></p><strong id="confirm-price"></strong>
+    <p id="confirm-info"></p>
+    <label id="generation-pass-row" class="check" hidden><input id="generation-pass" type="checkbox"> Использовать пакет на один ролик</label>
+    <form method="dialog"><button class="outline" id="confirm-cancel" value="cancel">Отмена</button>
+      <button id="confirm-profile" class="button primary" value="profile" hidden>В кабинет</button>
+      <button id="confirm-submit" class="button primary" value="confirm">Создать</button></form>
+  </dialog>
+  <footer><a href="/web-studio/privacy">Конфиденциальность</a><a href="/web-studio/package-terms">Условия пакетов</a><span id="version"></span></footer>
+</body></html>
