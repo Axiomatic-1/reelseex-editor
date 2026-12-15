@@ -39,17 +39,16 @@ py -3 .\studio-windows.py</pre>
 <p><code>credits</code> — весь баланс для монтажа. <code>generation_credits</code> — часть этого баланса для видео, аниме и замены героя. В неё входят проектные начисления. Все ключи используют один баланс аккаунта.</p>
 <h2>2. Выбери модель и параметры</h2>
 <div class="box">
-<p><strong>Seedance 2.0 US → Happy Wan</strong></p>
-<p>Для новых видео Studio исполняет запросы Seedance на Happy Wan. При текущей цене 20 кр./с ролик длиной 5 секунд из фотографии стоит 100 кредитов. В расчёте перед запуском проверь итоговую цену и исполнителя.</p>
+<p><strong>Расход кредитов за видео</strong></p>
+<p>Выбери модель в каталоге. Базовые 5 секунд 1080p без входного видео стоят 95 кр. на Happy Wan, 50 кр. на MAGI-2 или 125 кр. на Kling 4.0. В расчёте перед запуском проверь итоговую цену и исполнителя.</p>
 <p>В каталоге <code>id</code> — значение для запроса. В расчёте и истории <code>requested_model</code> хранит твой выбор, <code>effective_model</code> и <code>model</code> показывают исполнителя. В заказ передай исходный <code>model</code> из своего запроса. Для квитанций версии 1.1 нужен новый расчёт. Уже принятый заказ проверяй по его <code>client_id</code>.</p>
 </div>
 <p>Обновляй <code>GET /v1/models</code> при открытии формы. Для текущих <code>model</code> и <code>mode</code> используй только их списки <code>aspect_ratios</code>, <code>resolutions</code>, <code>durations</code>, <code>styles</code> и правила <code>references</code>. При смене режима очищай несовместимые поля. Обозначения чувствительны к регистру.</p>
 <ul>
-<li><strong>Happy Wan</strong> · <code>happy-wan</code> · 4–15 с, 1080p. Текст, первый и последний кадры либо до 10 фото и одно видео. В режиме с референсами доступны стили аниме. При выборе такого стиля первый слот занимает пример стиля, фото автора начинаются с Image 2.</li>
-<li><strong>Kling 4.0</strong> · <code>kling-4</code> · 3–30 с, 1080p или 4k. Текст, кадры или <code>video-edit</code>. Для редактирования нужен один MP4 3–30 с, до восьми фото. В описании используй @Video1 и @Image1.</li>
+<li><strong>Happy Wan</strong> · <code>happy-wan</code> · 2–30 с, 1080p. Апскейл в 2K добавляет 4 кр. Текст, первый и последний кадры либо до 10 фото и одно видео. В режиме с референсами доступны стили аниме. При выборе такого стиля первый слот занимает пример стиля, фото автора начинаются с Image 2.</li>
+<li><strong>Kling 4.0</strong> · <code>kling-4</code> · 3–30 с, 1080p. Для текста и кадров есть 4k. Текст, кадры или <code>video-edit</code>. Для редактирования нужен один MP4 3–30 с, до восьми фото. В описании используй @Video1 и @Image1.</li>
 <li><strong>MAGI-2</strong> · <code>magi-2</code> · 4–30 с, фиксированные 1080p. Текст, кадры или до 10 фото и одно видео. Начальный кадр и общие референсы передаются в разных режимах.</li>
-<li><strong>Seedance 2.0 US → Happy Wan</strong> · <code>seedance-2-us</code> · 4–15 с, только 1080p. Текст, 1–2 кадра или до девяти фотографий в режиме референсов. При запросе 4K или видео на входе расчёт вернёт ошибку до списания. Для Wan и перенаправленных запросов доступен параметр <code>audio</code>, по умолчанию <code>true</code>.</li>
-<li><strong>Nano Banana Pro</strong> · <code>nano-banana-pro</code> · результат PNG, 1K, 2K или 4K. Для <code>text-to-image</code> файлы не нужны, для <code>image-edit</code> добавь 1–8 фото. Поле <code>duration</code> пропусти.</li>
+<li><strong>Nano Banana Pro</strong> · <code>nano-banana-pro</code> · результат PNG за 5 кр. в 1K и 2K или 10 кр. в 4K. Для <code>text-to-image</code> файлы не нужны, для <code>image-edit</code> добавь 1–8 фото. Поле <code>duration</code> пропусти.</li>
 </ul>
 <p>Кадр можно выбрать из 9:16, 16:9, 1:1, 4:3, 3:4 и 21:9. Для <code>text-to-video</code> не загружай файлы. В <code>image-to-video</code> укажи первый кадр и при желании последний. Если <code>match_first_image</code> включён, формат обоих должен совпасть с выбранным. В <code>reference-to-video</code> нужен минимум один файл. Порядок файлов внутри каждого типа сохраняется.</p>
 <h2>3. Загрузи исходники</h2>
@@ -77,7 +76,7 @@ with open("frame.jpg", "rb") as file:
     ref = call("POST", "/v1/references", data=file,
                headers={"Content-Type": "image/jpeg"})
 
-spec = dict(model="seedance-2-us", mode="image-to-video",
+spec = dict(model="happy-wan", mode="image-to-video",
             prompt="Камера медленно движется вдоль берега",
             aspect_ratio="9:16", resolution="1080p",
             duration=5, reference_ids=[ref["id"]])
@@ -95,7 +94,7 @@ if input("Подтверждаю списание (да/нет) ") == "да":
 <p>Если соединение оборвалось, сначала вызови <code>GET /v1/generations/by-client/{client_id}</code>. При повторе запроса оставь то же тело и UUID. Не создавай второй заказ, пока не выяснен статус первого.</p>
 <p>Проверяй <code>GET /v1/generations/{id}</code> раз в 10 секунд. Во время работы статус <code>queued</code> или <code>running</code>. При <code>done</code> скачай MP4 или PNG по относительному пути <code>content</code> с тем же заголовком. Результат также придёт в Telegram.</p>
 <details><summary>Совместимость с версией 1.0</summary>
-<p>Старые клиенты используют <code>generation.styles</code> и <code>generation.prices</code>. Запрос без новых полей с <code>style</code>, <code>prompt</code>, <code>duration</code>, <code>price</code> и <code>client_id</code> создаёт вертикальное видео 1080p на 4, 6, 8 или 10 секунд.</p></details>
+<p>Старые клиенты используют <code>generation.styles</code> и <code>generation.prices</code>. Запрос без новых полей с <code>style</code>, <code>prompt</code>, <code>duration</code>, <code>price</code> и <code>client_id</code> создаёт вертикальное видео 1080p на 4, 6, 8 или 10 секунд. Для нового контракта используйте <code>modes[].credit_rates[resolution]</code>, когда каталог возвращает отдельную ставку. Перед заказом проверьте итог в котировке.</p></details>
 <h2>Монтаж и замена героя</h2>
 <p>Все запросы используют тот же заголовок Bearer. Сначала проверь <code>GET /montage/current</code> или <code>GET /swap/current</code>. Приложение и скрипт работают с общими черновиками.</p>
 <ul>

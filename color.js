@@ -39,9 +39,9 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
-  window.openColorPanel = ({h, send, demo, onClose}) => {
+  window.openColorPanel = ({h, send, demo, onClose, price=0, onPaid}) => {
     let look = looks[0][0], palette, frame, video, videoURL, beforeURL, afterURL, resultURL, controller;
-    let busy = false, disposed = false;
+    let busy = false, disposed = false, exportId=null;
     const status = h("p", {class: "muted", role: "status"});
     const before = h("img", {alt: "До обработки"});
     const after = h("img", {class: "color-after", alt: "После обработки"});
@@ -58,7 +58,7 @@
     }});
     const strengthText = h("span", null, ["80%"]);
     const preview = h("button", {class: "btn secondary", onclick: () => process("preview")}, ["Показать до / после"]);
-    const exportButton = h("button", {class: "btn primary", onclick: () => process("export")}, ["Сохранить MP4"]);
+    const exportButton = h("button", {class: "btn primary", onclick: () => process("export")}, [price ? "Сохранить MP4 · " + price + " кр." : "Сохранить MP4"]);
     const cards = looks.map(([id, name, subtitle]) => h("button", {
       type: "button", class: "color-look", "aria-pressed": String(id === look),
       onclick: () => { look = id; invalidate(); sync(); },
@@ -75,6 +75,7 @@
       videoInput.disabled = refInput.disabled = strength.disabled = busy || demo;
     }
     function invalidate() {
+      exportId=null;
       if (afterURL) URL.revokeObjectURL(afterURL);
       if (resultURL) URL.revokeObjectURL(resultURL);
       afterURL = resultURL = null;
@@ -161,12 +162,18 @@
       try {
         const query = new URLSearchParams({look, strength: strength.value});
         if (look === "reference") query.set("palette", palette);
+        if (mode === "export" && price) {
+          exportId ||= crypto.randomUUID();
+          query.set("client_id", exportId);
+          query.set("price", price);
+        }
         const response = await send((mode === "preview" ? "/color/preview" : "/color/export") + "?" + query, mode === "preview" ? frame : video, controller.signal);
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
           throw new Error(error.message || "Обработка не завершилась. Попробуй ещё раз.");
         }
         const blob = await response.blob();
+        if (mode === "export" && price) onPaid?.();
         if (disposed) return;
         if (mode === "preview") {
           if (afterURL) URL.revokeObjectURL(afterURL);

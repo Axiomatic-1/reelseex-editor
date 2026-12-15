@@ -39,7 +39,7 @@ h2 {font-size:clamp(1.43rem,2.4vw,2rem);line-height:1.12;letter-spacing:-.04em;m
 .composer {position:sticky;top:14px}
 .composer h2 {margin-bottom:14px}
 label {display:block;font-size:.8rem;color:var(--dim);margin:10px 0 5px}
-textarea,select,input[type=file],input[type=number],input[type=email] {width:100%;background:#101510;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-width:0}
+textarea,select,input[type=file],input[type=number],input[type=email],input[type=text] {width:100%;background:#101510;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-width:0}
 #duration-hint {display:block;margin-top:4px}
 #topup-methods h3,#topup-methods button,#topup-methods .button {margin-top:8px}
 #topup-methods .history-row {flex-wrap:wrap;align-items:center}
@@ -99,7 +99,7 @@ footer {gap:12px;flex-wrap:wrap}
 @media(max-width:850px) {.workspace {grid-template-columns:minmax(0,1fr)}.composer {position:static}.intro {align-items:start;flex-direction:column}}
 @media(max-width:650px) {
   .topbar {min-height:62px;height:auto;gap:8px;flex-wrap:wrap;padding-block:6px}
-  .topbar nav a:not([href="#catalog"]) {display:none}
+  .topbar nav a:not([href="#catalog"]):not([href="#music"]) {display:none}
   .topbar nav {margin-left:auto}
 }
 @media(max-width:460px) {
@@ -110,3 +110,21 @@ footer {gap:12px;flex-wrap:wrap}
   .filters button {font-size:.86rem;padding-inline:9px}
   dialog {padding:18px}
   .intro {padding:24px 0}.workspace {padding-top:23px}.gallery-grid {grid-template-columns:repeat(2,minmax(0,1fr))}.intro .button {width:100%}.panel {padding:17px}}
+
+
+.music-panel {margin-top:30px;scroll-margin-top:14px}
+.music-tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:12px;margin:16px 0}
+.music-tool {border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.music-tool h3,.music-history-head h3 {margin:0}
+.music-tool p {margin:8px 0 0}
+.music-price {color:var(--lime);font-weight:700}
+#music-fields {border:0;padding:0;margin:0;min-inline-size:0;max-width:580px}
+#music-quote,#music-confirm {margin-top:14px}
+#music-confirm .button,.music-tracks a {margin:5px 8px 5px 0}
+#music-feedback:not(:empty) {margin:12px 0}
+.music-history-head {flex-direction:row;align-items:center;margin:18px 0 0}
+.music-history-head h3 {font-size:1rem}
+.music-history-item {border-top:1px solid var(--line);padding:10px 0}
+.music-history-item p {margin:0 0 5px}
+.music-tracks {display:flex;flex-wrap:wrap;gap:5px}
+.music-tracks a {color:var(--lime)}

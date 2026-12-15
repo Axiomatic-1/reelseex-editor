@@ -21,7 +21,7 @@
     ["home", "🏠 Дом и ремонт"], ["auto", "🚗 Авто"], ["tech", "📱 Техника и нейросети"]
   ].map(([slug, title]) => ({slug, title}));
   const PLATFORMS = [{code: "yt", title: "YouTube Shorts"}, {code: "tt", title: "TikTok"}, {code: "ig", title: "Instagram Reels"}, {code: "vk", title: "VK Клипы"}];
-  const PACKS = [{credits: 20, stars: 50}, {credits: 60, stars: 130}, {credits: 150, stars: 300}];
+  const PACKS = [{credits: 250, stars: 388}, {credits: 600, stars: 862}, {credits: 1250, stars: 1724}];
   const MAX_RADAR = 30;
   const LIMITS = {clips: 10, total_s: 300, upload_mb: 200};   // как MontageOut.limits у API (§3.3)
 
@@ -62,7 +62,7 @@
     const radarCount = radar.length;
     return Object.assign({}, user, {
       prices: PRICES, radar_count: radarCount, embed_trend: user.is_admin ? !!user.embed_trend : null,
-      presets: PRESETS, platform_choices: PLATFORMS, support: "@reelseex_support", stars_packs: PACKS, usdt_packs: [{credits: 100, usdt: "3.50"}, {credits: 300, usdt: "9.90"}, {credits: 1000, usdt: "29.90"}]
+      presets: PRESETS, platform_choices: PLATFORMS, support: "@reelseex_support", stars_packs: PACKS, stars_days: 30, usdt_packs: []
     });
   }
 

@@ -46,7 +46,7 @@
   const HOURS = [7, 8, 9, 10, 12, 15, 18, 20, 22];
   const STATUS = {collecting: "собираю клипы", queued: "в очереди", running: "монтирую", done: "готов", error: "ошибка", cancelled: "отменён"};
   const REASON = {swap: "замена героя", refund_swap: "возврат за замену", montage: "монтаж", refund_montage: "возврат за монтаж", analysis: "разбор", an: "разбор", refund_an: "возврат за разбор",
-    script: "сценарий", sc: "сценарий", refund_sc: "возврат за сценарий", welcome: "подарок на старт", bonus: "подарок", stars: "пополнение ⭐", usdt: "пополнение USDT", stars_refund: "возврат ⭐", refund: "возврат",
+    script: "сценарий", sc: "сценарий", refund_sc: "возврат за сценарий", welcome: "подарок на старт", bonus: "подарок", music: "музыка Suno", refund_music: "возврат за музыку", swap_release: "возврат резерва", color: "экспорт цвета", stars: "пополнение ⭐", usdt: "пополнение USDT", stars_refund: "возврат ⭐", refund: "возврат",
     grant: "начисление", admin: "начисление", project_transfer: "перевод из подарочных", project_swap: "на замену за счёт проекта"};
   const hasSecondary = !!(tg && tg.SecondaryButton && tg.isVersionAtLeast && tg.isVersionAtLeast("7.10"));
   const LIMITS = {clips: 10, total_s: 300, upload_mb: 200};   // запасные лимиты, пока сервер не прислал mo.limits
@@ -535,7 +535,7 @@
         onClose: (cleanup) => { card.back = cleanup; card.cleanup = cleanup; },
       }));
       case "color": return (card.panel ||= window.openColorPanel({
-        h, demo: DEMO,
+        h, demo: DEMO, price: S.me?.color_export || 0, onPaid: reloadMe,
         send: (path, body, signal) => fetch(API + path, {
           method: "POST", body, signal,
           headers: {Authorization: "tma " + tg.initData, "Content-Type": "application/octet-stream"},
@@ -1566,7 +1566,7 @@
       };
       box.appendChild(section("3. Качество", [
         h("div", {class: "chips"}, qualities.map(v => h("button", {class: "chip", "aria-pressed": String(q === v), disabled: W.busy, onclick: pick(v)},
-          [titles[v] + " · " + sw.prices[v] + " кр./с"]))),
+          [sw.estimate ? titles[v] : titles[v] + " · " + sw.prices[v] + " кр./с"]))),
         h("p", {class:"hint"}, q === "wan" ? "Wan редактирует исходное видео по референсам в 1080p. В готовом ролике останется исходная звуковая дорожка." : q === "magi"
           ? "Если MAGI-2 недоступен, кредиты вернутся. Для запуска на Kling выбери его и подтверди цену. MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
           : q === "lite"
@@ -1577,7 +1577,8 @@
     }
     // цена
     if (sw.cost !== null && sw.cost !== undefined) box.appendChild(section("Цена", [h("p", null, [plural(sw.cost, "кредит", "кредита", "кредитов") +
-      " = " + Math.ceil(src.duration - 1e-6) + " с × " + sw.price_per_s + " кр. за секунду. Если не получится — кредиты вернутся."]),
+      (sw.estimate ? " — максимальный резерв. Планов " + sw.estimate.shots + ", проходов на план до " + sw.estimate.passes + ". Неиспользованные кредиты вернутся." :
+       " = " + Math.ceil(src.duration - 1e-6) + " с × " + sw.price_per_s + " кр. за секунду. Если не получится — кредиты вернутся.")]),
       h("p", {class: "hint"}, [DEMO ? "В демо можно проверить заказ без списания денег." : "Занимает " + (sw.quality === "lite" ? "5–10" : "10–20") + " минут. Готовый ролик придёт в чат с ботом."]),
       h("p", {class: paid < sw.cost ? "warn" : "hint"}, ["Доступно для замены " + paid + " кр." +
         (paid < sw.cost ? " Не хватает " + (sw.cost - paid) + " кр." : "")])]));
@@ -1635,7 +1636,7 @@
     if (!(await confirmDialog("Переделать отрезок " + mmss(c.start) + "–" + mmss(c.end) + " за " + plural(c.cost, "кредит", "кредита", "кредитов") + "? Остальной ролик не изменится."))) return;
     W.busy = true; haptic("impact"); render();
     try {
-      const r = await api("/swap/" + sw.id + "/redo", {method: "POST", body: {chunk: c.index}});
+      const r = await api("/swap/" + sw.id + "/redo", {method: "POST", body: {chunk: c.index, price: c.cost}});
       swapSet(r.swap); toast("Переделываю — новый ролик придёт в чат");
     } catch (e) {
       if (e && e.status === 402) { haptic("warning"); openCard({type: "nocredits", paidOnly: true, need: e.need !== undefined ? e.need : c.cost, have: e.have !== undefined ? e.have : paidCredits(), back: () => openCard({type: "swap", id: sw.id})}); return; }
@@ -2034,8 +2035,15 @@
     const monthly = S.me.monthly_plans || [];
     if (!packs.length && !upacks.length && !monthly.length) return h("p", {class: "hint"}, ["Пакетов пока нет — напиши в поддержку."]);
     const out = [];
-    if (monthly.length) out.push(section("Пакеты на 30 дней", [
-      h("p", {class:"hint"}, ["СБП на сайте ReelseeX. Продление вручную."]),
+    if (S.me.stars_days) out.push(section("Пакеты на 30 дней", [
+      h("p", {class:"hint"}, ["Срок с оплаты. Продление вручную. Примеры ниже показывают расход всего пакета на одну услугу."]),
+      ...monthly.map(p => h("details", null, [
+        h("summary", null, ["На что хватит " + p.credits + " кр."]),
+        h("ul", null, p.examples.map(e => h("li", null, [e.count + " × " + e.label + " · по " + e.credits + " кр. · остаток " + e.remaining])))
+      ]))
+    ]));
+    else if (monthly.length) out.push(section("Пакеты на 30 дней", [
+      h("p", {class:"hint"}, ["СБП на сайте ReelseeX. Продление вручную. Примеры показывают, на сколько действий хватит пакета, если тратить его только на одну услугу."]),
       ...monthly.map(p => h("details", null, [
         h("summary", null, [new Intl.NumberFormat("ru-RU").format(p.kopecks / 100) + " ₽ · " +
           (p.kind === "generation" ? "1 обычный ролик" : p.credits + " кр.")]),
@@ -2049,7 +2057,7 @@
     if (upacks.length) out.push(h("div", {class: "packs"}, upacks.map((p) => h("button", {class: "pack", disabled: P.usdtBusy, onclick: () => buyUsdt(p)}, [
       h("b", null, [plural(p.credits, "кредит", "кредита", "кредитов")]), h("span", null, [p.usdt + " USDT"]),
       h("small", null, [Math.round((Number(p.usdt) / p.credits) * 1000) / 1000 + " USDT за кредит"])
-    ])).concat([h("p", {class: "hint", style: "flex-basis:100%"}, ["Оплата USDT в сети TON — из Telegram Wallet, Tonkeeper или любого кошелька TON. Выгоднее звёзд."])])));
+    ])).concat([h("p", {class: "hint", style: "flex-basis:100%"}, ["Оплата USDT в сети TON — из Telegram Wallet, Tonkeeper или другого кошелька TON."])])));
     return h("div", null, out);
   }
   // Оплата USDT (TON): счёт с суммой и кодом, перевод делает сам пользователь в своём кошельке, сервер ловит его в блокчейне

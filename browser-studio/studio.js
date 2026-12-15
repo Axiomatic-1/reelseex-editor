@@ -32,7 +32,7 @@ async function api(path, options={}) {
   const reply=await fetch(root+path,request);
   if (!reply.ok) {
     const data=await reply.json().catch(()=>({}));
-    if (reply.status===401 && state.account) {state.account=null;state.pending=null;renderAccount();showLogin();}
+    if (reply.status===401 && state.account) {state.account=null;state.pending=null;renderAccount();clearMusicAccount();showLogin();}
     throw Object.assign(new Error(data.message || "Не удалось выполнить запрос."),{status:reply.status});
   }
   return reply.json();
@@ -190,15 +190,21 @@ function updateEstimate() {
   const size=rule.upscales?.[$("resolution").value]?.[$("ratio").value];
   const quality=$("quality-hint");
   quality.hidden=!size;
-  quality.textContent=size?`${size[0]}×${size[1]}. Апскейл после генерации в 1080p. Цена та же.`:"";
+  quality.textContent=size?`${size[0]}×${size[1]}. Апскейл после генерации в 1080p.`:"";
   if(rule.id==="video-edit"){$("estimate").textContent="В цену входят секунды исходного видео и результата.";return;}
   const duration=$("duration");
   const allowed=rule.durations;
   duration.setCustomValidity(!allowed.length || allowed.includes(duration.valueAsNumber)?"":
     "Выбери длительность в секундах. Доступно: "+allowed.join(", ")+".");
   if(!duration.validity.valid){$("estimate").textContent="Укажи допустимую длину для расчёта.";return;}
-  const mult={"4K":2,"4k":4}[$("resolution").value]||1;
-  const rate=m.credit_rate * mult * (allowed.length?duration.valueAsNumber:1);
+  const resolution=$("resolution").value;
+  const mult={"4K":2,"4k":4}[resolution]||1;
+  const seconds=allowed.length?duration.valueAsNumber:1;
+  const rate=rule.prices?.[resolution]?.[seconds] ?? m.credit_rate * mult * seconds;
+  if(rule.id==="video-edit"){
+    $("estimate").textContent="Цена учитывает длительность исходного видео. Загрузи файл для точного расчёта.";
+    return;
+  }
   $("estimate").textContent=(state.account && m.available?"Ориентир: ":"Пример: ")+money(rate)+
     (rule.references.videos[1]?" без входного видео.":" за выбранные настройки.")+
     (m.available?"":" Модель не подключена на этом стенде.");
@@ -210,7 +216,8 @@ function renderModels() {
     if(state.kind!=="all" && !item.modes.some(mode=>mode.output===state.kind))continue;
     const row=node("div",undefined,"model");
     row.append(button(item.name,()=>{$("model").value=item.id;resetPendingForEdit();syncModel();storeSelection();$("composer").scrollIntoView();}));
-    row.append(node("span",money(item.credit_rate)+(item.unit==="second"?" / с":" / кадр")));
+    const minimum=item.credit_rate;
+    row.append(node("span",(minimum<item.credit_rate?"от ":"")+money(minimum)+(item.unit==="second"?" / с":" / кадр")));
     list.append(row);
   }
   if(!list.children.length)list.append(node("p","Подходящих моделей пока нет.","quiet"));
@@ -234,7 +241,8 @@ const packageLabel=pack=>pack.plan==="generation-140" || pack.kind==="generation
 function packageExamples(pack) {
   const list=node("ul",undefined,"quiet");
   for(const sample of pack.examples)list.append(node("li",sample.count+" × "+sample.label+
-    (pack.kind==="credits" ? " · "+money(sample.credits)+" за один" : "")));
+    (pack.kind==="credits" ? " · по "+money(sample.credits)+
+      (sample.remaining==null?"":" · остаток "+money(sample.remaining)) : "")));
   return list;
 }
 
@@ -281,7 +289,8 @@ function renderTopup(data) {
   if(!state.enabled)area.append(node("p","Пополнение доступно для общего баланса ReelseeX. Использовать кредиты можно в боте.","quiet"));
   if(!telegramMiniApp)renderSbp(area,data);
   if(data.stars.length){
-    area.append(node("h3","Telegram Stars · разово"));
+    area.append(node("h3",data.stars_days?"Telegram Stars · 30 дней":"Telegram Stars · разово"));
+    if(data.stars_days)area.append(node("p","Срок с оплаты. Продление вручную, без автосписаний.","quiet"));
     for(const pack of data.stars){
       const pay=button(money(pack.credits)+" · "+pack.stars+" ⭐",()=>runTopup(pay,async()=>{
         const reply=await api("payments/stars",{method:"POST",json:{credits:pack.credits}});
@@ -407,7 +416,7 @@ function renderAccount() {
     }
   }
   area.append(button("Выйти",async()=>{
-    try {await api("auth/logout",{method:"POST"});state.account=null;state.pending=null;takeAuthDraft();project("");$("prompt").value="";$("refs").value="";renderAccount();}
+    try {await api("auth/logout",{method:"POST"});state.account=null;state.pending=null;clearMusicAccount();takeAuthDraft();project("");$("prompt").value="";$("refs").value="";renderAccount();}
     catch(e){project(e.message);}
   }));
   const history=node("div");
@@ -580,14 +589,178 @@ $("filters").onclick=e=>{
   state.kind=e.target.dataset.kind;for(const b of $("filters").children)b.setAttribute("aria-pressed",String(b===e.target));renderModels();
 };
 
+const music = {tools:[], uploadMb:15, draft:null, busy:false, timer:null, revision:0};
+const musicStates = {queued:"В очереди",running:"Обрабатывается",done:"Готово",error:"Ошибка"};
+const musicMessage = text => {$("music-feedback").textContent=text;};
+
+function clearMusicAccount() {
+  $("music-form").reset();
+  changeMusicModel();
+  musicMessage(music.tools.some(tool=>tool.credits!==null)?"":"Запуск Suno пока недоступен.");
+  void refreshMusicHistory();
+}
+
+function changeMusicMode() {
+  const mode=$("music-mode").value;
+  const upload=["cover","extend","split"].includes(mode);
+  const show={
+    prompt:["song","instrumental"].includes(mode), style:mode!=="split",
+    lyrics:["lyrics","cover","extend"].includes(mode), duration:mode==="lyrics",
+    continue:mode==="extend", audio:upload
+  };
+  for(const [field,visible] of Object.entries(show)) {
+    $("music-"+field+"-row").hidden=!visible;
+    $("music-"+field).disabled=!visible;
+  }
+  $("music-lyrics").required=mode==="lyrics";
+  $("music-style").required=["song","instrumental"].includes(mode);
+  $("music-continue").required=mode==="extend";
+  $("music-audio").required=upload;
+  music.revision+=1;
+  music.draft=null;
+  $("music-confirm").hidden=true;
+}
+
+function changeMusicModel() {
+  const tool=music.tools.find(item=>item.id===$("music-model").value);
+  if(!tool)return;
+  options("music-mode",tool.modes.map(mode=>[mode.id,mode.label]));
+  $("music-mode-row").hidden=tool.modes.length<2;
+  $("music-prompt").placeholder=tool.example;
+  changeMusicMode();
+}
+
+function showMusicCatalog(data) {
+  music.tools=data.tools;
+  music.uploadMb=data.upload_mb;
+  const area=$("music-tools");
+  area.replaceChildren();
+  for(const tool of data.tools) {
+    const card=node("div",undefined,"music-tool");
+    card.append(node("h3",tool.name),node("p",tool.description,"quiet"),node("p",tool.example,"quiet"));
+    if(tool.credits!==null)card.append(node("p",money(tool.credits),"music-price"));
+    area.append(card);
+  }
+  $("music-form").hidden=!data.available;
+  if(!data.available)musicMessage("Запуск Suno пока недоступен.");
+  $("music-audio-hint").textContent=`До ${data.upload_mb} МБ, до ${data.max_seconds/60} минут. Используй трек, на который у тебя есть права.`;
+  options("music-model",data.tools.map(tool=>[tool.id,tool.name]));
+  changeMusicModel();
+}
+
+function drawMusicHistory(items) {
+  const area=$("music-history");
+  area.replaceChildren();
+  if(!items.length)area.append(node("p","Музыкальных заказов пока нет.","quiet"));
+  for(const item of items) {
+    const row=node("div",undefined,"music-history-item");
+    const tool=music.tools.find(tool=>tool.id===item.model);
+    row.append(node("p",(tool?.name||"Suno")+" · "+musicStates[item.status]+" · "+money(item.credits)));
+    if(item.error)row.append(node("p",item.error,"quiet"));
+    if(item.track_expired)row.append(node("p","Срок хранения дорожек истёк.","quiet"));
+    if(item.tracks.length) {
+      const tracks=node("div",undefined,"music-tracks");
+      for(const track of item.tracks) {
+        const link=node("a","Скачать: "+track.label,"button outline");
+        link.href=root+"music/"+encodeURIComponent(item.id)+"/tracks/"+encodeURIComponent(track.index);
+        link.download="suno-"+track.index+".mp3";
+        tracks.append(link);
+      }
+      row.append(tracks);
+    }
+    area.append(row);
+  }
+}
+
+async function refreshMusicHistory() {
+  clearTimeout(music.timer);
+  const area=$("music-history");
+  if(!state.account) {
+    area.replaceChildren(button("Войти для просмотра истории",showLogin));
+    return;
+  }
+  try {
+    const {items}=await api("music/history");
+    drawMusicHistory(items);
+    if(items.some(item=>item.status==="queued"||item.status==="running")){
+      music.timer=setTimeout(refreshMusicHistory,12000);
+    }
+  } catch(e){area.replaceChildren(node("p",e.message,"quiet"));}
+}
+
+async function confirmMusic() {
+  if(!music.draft||music.busy)return;
+  music.busy=true;
+  const draft=music.draft;
+  $("music-confirm").querySelectorAll("button").forEach(control=>{control.disabled=true;});
+  try {
+    const result=await api("music/"+draft.id+"/confirm",{method:"POST"});
+    music.draft=null;
+    $("music-confirm").hidden=true;
+    musicMessage(result.status==="error" ? result.error : "Заказ принят. Ход работы и все дорожки появятся в истории Suno.");
+    await refreshMusicHistory();
+    state.account=await api("account");
+    renderAccount();
+  } catch(e) {
+    musicMessage(e.message);
+    $("music-confirm").querySelectorAll("button").forEach(control=>{control.disabled=false;});
+  } finally {music.busy=false;}
+}
+
+async function quoteMusic(event) {
+  event.preventDefault();
+  if(music.busy)return;
+  if(!state.account){showLogin();return;}
+  const spec={model:$("music-model").value,mode:$("music-mode").value};
+  for(const field of ["prompt","style","lyrics","duration","continue"]) {
+    const input=$("music-"+field);
+    if(input.disabled||!input.value.trim())continue;
+    spec[field==="continue"?"continue_at":field]=input.type==="number"?Number(input.value):input.value.trim();
+  }
+  const audio=$("music-audio").disabled?null:$("music-audio").files[0];
+  if(audio && audio.size>music.uploadMb*1024*1024){musicMessage("Аудиофайл превышает лимит.");return;}
+  const revision=music.revision;
+  music.busy=true;
+  $("music-quote").disabled=true;
+  $("music-confirm").hidden=true;
+  music.draft=null;
+  musicMessage("Проверяю параметры и цену…");
+  try {
+    const source=audio ? (await api("music/source",{method:"POST",body:audio,
+                                                   headers:{"Content-Type":"application/octet-stream"}})).source : null;
+    const draft=await api("music/quote",{method:"POST",json:{spec,source}});
+    if(revision!==music.revision){musicMessage("Параметры изменились. Рассчитай цену ещё раз.");return;}
+    music.draft=draft;
+    const area=$("music-confirm");
+    area.replaceChildren(node("strong","Стоимость "+money(draft.credits)),
+      button("Подтвердить заказ",confirmMusic,"button primary"),
+      button("Отмена",()=>{music.draft=null;area.hidden=true;}));
+    area.hidden=false;
+    musicMessage("");
+  } catch(e){musicMessage(e.message);}
+  finally{music.busy=false;$("music-quote").disabled=false;}
+}
+
+$("music-history-refresh").onclick=refreshMusicHistory;
+$("music-form").onsubmit=quoteMusic;
+$("music-model").onchange=changeMusicModel;
+$("music-mode").onchange=changeMusicMode;
+$("music-form").addEventListener("input",event=>{
+  if(event.target.id==="music-model"||event.target.id==="music-mode")return;
+  music.revision+=1;
+  music.draft=null;
+  $("music-confirm").hidden=true;
+});
+
 (async()=>{
-  const results=await Promise.allSettled([api("catalog"),api("auth/status"),api("account")]);
+  const results=await Promise.allSettled([api("catalog"),api("auth/status"),api("account"),api("music/catalog")]);
   if(results[0].status==="fulfilled"){
     const d=results[0].value; state.models=d.models;state.enabled=d.generation_enabled;state.uploadLimits=d.upload_limits;
     $("availability").hidden=state.enabled;
     state.monthlyPlans=d.monthly_plans || [];
     $("version").textContent="Studio "+d.version;
-    renderGallery(d.showcase);renderModels();renderMonthlyCatalog(state.monthlyPlans);
+    renderGallery(d.showcase);renderModels();
+    renderMonthlyCatalog(telegramMiniApp ? [] : state.monthlyPlans);
     options("model",d.models.map(m=>[m.id,m.name]),selection.model);
     syncModel(selection.mode);
   } else project("Каталог недоступен. Обнови страницу.");
@@ -597,6 +770,9 @@ $("filters").onclick=e=>{
   }
   if(results[2].status==="fulfilled")state.account=results[2].value;
   renderAccount();
+  if(results[3].status==="fulfilled")showMusicCatalog(results[3].value);
+  else $("music-tools").textContent="Каталог Suno сейчас недоступен.";
+  void refreshMusicHistory();
   const topup=new URLSearchParams(location.search).get("topup");
   if(!telegramMiniApp && topup && /^[\da-f-]{36}$/.test(topup)){
     topupReturn=topup;
