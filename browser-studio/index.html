@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
   <link rel="stylesheet" href="/web-studio/static/studio.css?v=7">
-  <script src="/web-studio/static/studio.js?v=7" defer></script>
+  <script src="/web-studio/static/studio.js?v=8" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
@@ -119,9 +119,11 @@
     <h2 id="confirm-title">Стоимость проекта</h2>
     <p id="confirm-details"></p><strong id="confirm-price"></strong>
     <p id="confirm-info"></p>
+    <p id="confirm-bot" hidden><a href="https://t.me/Reelseex_bot" target="_blank" rel="noopener">Открыть бота в Telegram</a> · нажми Start, если ещё не запускал бота.</p>
     <label id="generation-pass-row" class="check" hidden><input id="generation-pass" type="checkbox"> Использовать пакет на один ролик</label>
     <form method="dialog"><button class="outline" id="confirm-cancel" value="cancel">Отмена</button>
       <button id="confirm-profile" class="button primary" value="profile" hidden>В кабинет</button>
+      <button id="confirm-link" class="button primary" value="link" hidden>Привязать Telegram</button>
       <button id="confirm-submit" class="button primary" value="confirm">Создать</button></form>
   </dialog>
   <footer><a href="/web-studio/privacy">Конфиденциальность</a><a href="/web-studio/package-terms">Условия пакетов</a><span id="version"></span></footer>
