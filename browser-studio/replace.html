@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Замена героя · ReelseeX</title>
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=7">
+  <script defer src="/web-studio/replace/replace.js?v=1"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
+    <a class="button outline" href="/web-studio/#profile">Кабинет</a>
+  </header>
+  <main>
+    <section class="intro"><div><h1>Замена героя</h1>
+      <p>Nemesis меняет одного человека на героя с фото. Исходный звук сохраняется, готовое видео — в 1080p.</p>
+    </div></section>
+    <section class="panel profile" aria-labelledby="replace-title">
+      <h2 id="replace-title">Ролик и фото</h2>
+      <p>Видео 4–30 секунд, 9:16 или 16:9, до 47 МБ. В первом кадре должен быть один человек. Для замены нужно одно фото нового героя в JPEG, PNG или WebP.</p>
+      <p id="tariff" class="quiet"></p>
+      <p id="feedback" class="quiet" role="status" aria-live="polite"></p>
+      <a id="login" class="button outline" href="/web-studio/#profile" hidden>Войти в кабинет</a>
+      <div id="start" hidden><button id="create" class="button primary" type="button">Создать замену</button></div>
+      <form id="replacement" hidden>
+        <label for="clip">Исходное видео</label><input id="clip" type="file" accept="video/mp4,video/quicktime,.mp4,.mov">
+        <label for="photo">Фото нового героя</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+        <p id="selected" class="quiet"></p>
+        <p id="price"></p>
+        <label class="check"><input id="consent" type="checkbox"> В первом кадре один человек. У меня есть разрешение на использование внешности.</label>
+        <button id="confirm" class="button primary" type="submit">Подтвердить запуск</button>
+        <button id="cancel" class="button outline" type="button">Удалить черновик</button>
+      </form>
+      <div id="active" hidden><p id="active-text" role="status"></p><button id="refresh" class="button outline" type="button">Обновить</button></div>
+    </section>
+    <section class="panel profile" aria-labelledby="history-title">
+      <h2 id="history-title">История замен</h2>
+      <div id="history"></div>
+    </section>
+  </main>
+</body>
+</html>

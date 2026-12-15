@@ -1294,9 +1294,9 @@
     }
     if (sw.needs_consent && !W.consent) { haptic("warning"); toast("Подтверди, что на фото ты или у тебя есть разрешение этого человека"); return; }
     return swapAct(async () => {
-      if (!(await confirmDialog("Запустить " + ({wan:"Wan 3.0", magi:"MAGI-2", pro:"Kling", lite:"H3"}[sw.quality]) + " за " + sw.cost + " кр.?"))) return;
+      if (!(await confirmDialog("Запустить " + ({wan:"Wan 3.0", magi:"MAGI-2", pro:"Kling", lite:"H3", nemesis:"Nemesis"}[sw.quality]) + " за " + sw.cost + " кр.?"))) return;
       let r;
-      try { r = await api("/swap/" + sw.id + "/go", {method: "POST", body: {consent: !!W.consent, expected: sw.updated_at, price: sw.cost}}); }
+      try { r = await api("/swap/" + sw.id + "/go", {method: "POST", body: {consent: !!W.consent, expected: sw.updated_at, price: sw.cost, ...(sw.quality === "nemesis" ? {model: "nemesis"} : {})}}); }
       catch (e) {
         if (e && e.status === 402) { haptic("warning"); openCard({type: "nocredits", paidOnly: true, need: e.need !== undefined ? e.need : sw.cost, have: e.have !== undefined ? e.have : paidCredits()}); return; }
         throw e;
@@ -1543,19 +1543,29 @@
     }
     box.appendChild(section("1. Ролик", srcKids));
     const subKids = [];
-    if (cast) subKids.push(renderCastFields(sw),
+    const nemesis = sw.quality === "nemesis";
+    if (nemesis) {
+      const photo = sub?.photos?.[0];
+      subKids.push(h("p", {class:"hint"}, [sw.preparation_hint || "Нужен один человек в первом кадре. Результат 1080p с исходным звуком."]));
+      if (cast) subKids.push(h("button", {class:"act", disabled:W.busy, onclick:()=>setSwapMode(sw,"single")}, ["Перейти к одному герою"]));
+      else subKids.push(h("button", {class:"act primary", disabled:W.busy, onclick:()=>{
+        castPhotoTarget = null;
+        swapPhotoPicker.multiple = false;
+        swapPhotoPicker.click();
+      }}, [photo ? "Сменить фото героя" : "Добавить фото героя"]));
+    } else if (cast) subKids.push(renderCastFields(sw),
       h("button", {class:"act cast-options", disabled:W.busy, onclick:() => setSwapMode(sw, "single")}, "К простой замене"));
     else subKids.push(renderSingleSwapFields(sw));
-    if (src && !DEMO) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
+    if (src && !DEMO && !nemesis) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
       onclick:() => openBot("swapbrief_" + sw.id)}, "Описать замену нескольких в чате"));
-    if (!cast) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
+    if (!cast && !nemesis) subKids.push(h("button", {class:"act cast-options", disabled:W.busy,
       onclick:() => setSwapMode(sw, "cast")}, "Настроить героя и фон"));
-    if (sw.needs_consent) subKids.push(row("Это я или у меня есть разрешение", "на фото человек — без согласия не запускаю",
+    if (sw.needs_consent) subKids.push(row("Это я или у меня есть разрешение", nemesis ? "Подтверждаю: в первом кадре один человек." : "на фото человек — без согласия не запускаю",
       swapToggle(W.consent, "Согласие на использование внешности", () => { W.consent = !W.consent; haptic(); render(); })));
     box.appendChild(section(cast ? "2. Герои и фон" : "2. Новый герой", subKids));
     if (W.up) box.appendChild(section("Загрузка", [h("div", {class: "up swap"}, [h("div", null, [shortName(W.up.name)]), h("div", {class: "bar"}, [h("i", {style: "width:" + Math.round((W.up.pct || 0) * 100) + "%"})])])]));
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
-    if (sw.prices) {
+    if (sw.prices && !nemesis) {
       const q = sw.quality || "pro", qualities = sw.qualities || ["pro"];
       const titles = {wan:"Wan 3.0", pro:"Точное · Kling", lite:"Быстрое · H3", magi:"MAGI-2"};
       const pick = (v) => async () => {
@@ -1577,7 +1587,7 @@
     }
     // цена
     if (sw.cost !== null && sw.cost !== undefined) box.appendChild(section("Цена", [h("p", null, [plural(sw.cost, "кредит", "кредита", "кредитов") +
-      (sw.estimate ? " — максимальный резерв. Планов " + sw.estimate.shots + ", проходов на план до " + sw.estimate.passes + ". Неиспользованные кредиты вернутся." :
+      (nemesis ? " — резерв за входное и выходное видео. Исходный звук сохранится." : sw.estimate ? " — максимальный резерв. Планов " + sw.estimate.shots + ", проходов на план до " + sw.estimate.passes + ". Неиспользованные кредиты вернутся." :
        " = " + Math.ceil(src.duration - 1e-6) + " с × " + sw.price_per_s + " кр. за секунду. Если не получится — кредиты вернутся.")]),
       h("p", {class: "hint"}, [DEMO ? "В демо можно проверить заказ без списания денег." : "Занимает " + (sw.quality === "lite" ? "5–10" : "10–20") + " минут. Готовый ролик придёт в чат с ботом."]),
       h("p", {class: paid < sw.cost ? "warn" : "hint"}, ["Доступно для замены " + paid + " кр." +
