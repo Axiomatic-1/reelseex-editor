@@ -293,6 +293,10 @@ textarea::placeholder, input::placeholder { color: var(--hint); }
 @media (max-width: 360px) {
   .tabbar { left: 6px; right: 6px; padding-inline: 3px; }
   .generation-top h1 { font-size: 23px; }
+  .mini-studio-form:not([hidden]), .mini-studio-form > div:not([hidden]) { display: grid; gap: 8px; }
+  .mini-studio-form:not([hidden]) { gap: 12px; }
+  .mini-studio-form :is(select, input[type="file"]) { width: 100%; max-width: 100%; font: inherit; }
+  .mini-studio-form select { min-height: 42px; border: 1px solid #5b778a77; border-radius: 12px; padding: 8px; background: var(--card); color: var(--fg); }
 }
 .generation-intro { display: grid; justify-items: start; gap: 14px; padding: clamp(18px, 5vw, 28px);
   border-radius: 24px; border: 1px solid var(--stroke); background: radial-gradient(ellipse at 95% 0%, rgba(162, 117, 255, .20), transparent 65%), var(--glass); }
@@ -349,6 +353,20 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
+
+.mini-music fieldset { display: grid; gap: 12px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.mini-music label { display: block; margin-bottom: 4px; }
+.mini-music input, .mini-music select, .mini-music textarea { width: 100%; max-width: 100%; color: var(--fg); background: var(--card); padding: 8px; border: 1px solid var(--stroke); border-radius: 8px; font-size: 16px; }
+.mini-music .music-tool, .mini-music .music-history-item { padding: 10px 0; border-top: 1px solid var(--sep); }
+.mini-music .quiet { color: var(--hint); font-size: 13px; }
+.mini-music .button, .mini-music #music-history-refresh { margin: 4px; color: var(--fg); background: var(--card); border: 1px solid var(--stroke); border-radius: 8px; padding: 8px 12px; }
+.mini-music .button.primary { font-weight: 700; }
+.own-media-panel {padding:16px;overflow-wrap:anywhere}
+.own-media-panel fieldset {border:0;min-inline-size:0;padding:0;margin:0}
+.own-media-panel select,.own-media-panel input[type=file] {display:block;width:100%;max-width:100%;min-height:44px;margin-block:6px}
+.own-media-panel select {border:1px solid var(--stroke);border-radius:8px;background:var(--card);color:var(--fg);padding:8px}
+.own-media-panel label {display:block}
+.own-media-panel .act {margin:4px 8px 4px 0}
 </style>
 <link rel="stylesheet" href="./color.css?v=ux-2">
 </head>
@@ -360,7 +378,10 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 <script src="./color.js?v=ree55-1"></script>
 <script src="./anime.js?v=4"></script>
 <script src="./studio-keys.js?v=1"></script>
+<script src="./music-panel.js?v=rx11"></script>
+<script src="./mini-studio.js?v=1"></script>
+<script src="./motion-tools.js?v=1"></script>
 <script src="./demo.js?v=ree55-1"></script>
-<script src="./app.js?v=ree54-1"></script>
+<script src="./app.js?v=rx11"></script>
 </body>
 </html>

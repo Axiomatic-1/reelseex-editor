@@ -128,3 +128,14 @@ footer {gap:12px;flex-wrap:wrap}
 .music-history-item p {margin:0 0 5px}
 .music-tracks {display:flex;flex-wrap:wrap;gap:5px}
 .music-tracks a {color:var(--lime)}
+
+.own-media-panel {padding:clamp(16px,4vw,36px); border:1px solid var(--line); border-radius:20px; margin-block:24px}
+.own-media-panel fieldset {border:0; margin:0; padding:0; min-width:0}
+.own-media-panel input[type=file] {display:block; max-width:100%; margin-top:6px}
+.own-media-panel select {max-width:100%}
+.own-media-panel button {margin:4px 8px 4px 0}
+
+.intro-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#own-media-tools {scroll-margin-top:14px}
+.own-media-choices {display:flex;flex-wrap:wrap;gap:6px 24px;padding-left:22px}
+@media(max-width:460px){.intro-actions{width:100%}}

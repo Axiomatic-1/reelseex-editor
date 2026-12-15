@@ -1,0 +1,167 @@
+"use strict";
+
+window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
+  const panel = h("div", {class: "anime-panel"});
+  const labels = {
+    "text-to-video": "Видео по описанию", "image-to-video": "Оживить фото",
+    "reference-to-video": "Видео с референсами", "text-to-image": "Фото по описанию",
+    "image-edit": "Изменить фото",
+  };
+  const phases = {queued: "В очереди", running: "Генерируется", done: "Результат отправлен в бот", error: "Ошибка"};
+  const model = h("select", {id: "mini-studio-model"});
+  const mode = h("select", {id: "mini-studio-mode"});
+  const resolution = h("select", {id: "mini-studio-resolution"});
+  const ratio = h("select", {id: "mini-studio-ratio"});
+  const duration = h("select", {id: "mini-studio-duration"});
+  const audio = h("input", {type: "checkbox", id: "mini-studio-audio"});
+  const prompt = h("textarea", {id: "mini-studio-prompt", rows: 4, maxlength: 10000});
+  const files = h("input", {type: "file", multiple: true, accept: "image/jpeg,image/png,image/webp",
+    id: "mini-studio-files"});
+  const fileHint = h("small");
+  const button = h("button", {type: "button", class: "act primary", onclick: submit}, ["Рассчитать стоимость"]);
+  const info = h("p", {role: "status"});
+  const controls = [model, mode, resolution, ratio, duration, audio, prompt, files];
+  const field = (title, control) => h("div", null, [h("label", {for: control.id}, [title]), control]);
+  const durationField = field("Длительность, с", duration);
+  const audioField = field("Со звуком", audio);
+  const filesField = field("Фото", files);
+  filesField.append(fileHint);
+  const form = h("div", {class: "mini-studio-form"}, [field("Модель", model), field("Режим", mode),
+    field("Качество", resolution), field("Пропорции", ratio), durationField, audioField,
+    field("Описание", prompt), filesField, button]);
+  form.hidden = true;
+  panel.append(h("h1", null, ["Студия видео и фото"]), form, info);
+  let models = [], limits = {}, closed = false, busy = false, timer;
+  prompt.value = draft.prompt || "";
+  const selected = () => models.find(item => item.id === model.value);
+  const rule = () => selected()?.modes.find(item => item.id === mode.value);
+  function options(control, choices, preferred, name = String) {
+    control.replaceChildren(...choices.map(value => h("option", {value}, [name(value)])));
+    if (choices.includes(preferred)) control.value = String(preferred);
+  }
+  function change() {
+    if (draft.pending) info.textContent = "Параметры изменены. Проверь предыдущий заказ в чате.";
+    delete draft.pending;
+    draft.prompt = prompt.value;
+    paint();
+  }
+  function syncMode() {
+    const current = rule();
+    if (!current) return;
+    options(resolution, current.resolutions, current.default_resolution);
+    options(ratio, current.aspect_ratios, "9:16");
+    options(duration, current.durations, current.default_duration);
+    durationField.hidden = !current.durations.length;
+    audioField.hidden = !current.audio?.length;
+    audio.checked = Boolean(current.audio?.includes(true));
+    files.value = "";
+    filesField.hidden = !current.references.max_files;
+    fileHint.textContent = "Фото: " + current.references.images.join("–") + ". JPEG, PNG, WebP.";
+    change();
+  }
+  function syncModel(preferred) {
+    options(mode, selected().modes.map(item => item.id), preferred, value => labels[value]);
+    syncMode();
+  }
+  function paint() {
+    const current = rule();
+    for (const control of controls) control.disabled = busy;
+    audio.disabled = busy || current?.audio?.length !== 2;
+    const active = ["queued", "running"].includes(draft.order?.status);
+    button.disabled = busy || !current || active;
+    const cost = current?.prices?.[resolution.value]?.[duration.value || 1];
+    button.textContent = busy ? "Подождите…" : draft.pending ? "Повторить отправку" :
+      cost ? "Рассчитать стоимость · " + cost + " кр." : "Рассчитать стоимость";
+  }
+  async function refreshOrder() {
+    if (closed || !draft.order) return;
+    try {
+      draft.order = await api("/mini-studio/generations/" + draft.order.id);
+      if (closed) return;
+      const order = draft.order;
+      info.textContent = "Заказ №" + order.id + " · " + (order.error || phases[order.status]);
+      paint();
+      if (["queued", "running"].includes(order.status)) timer = setTimeout(refreshOrder, 5000);
+    } catch (error) {
+      if (!closed) {
+        info.textContent = error.message || "Статус заказа можно проверить в чате.";
+        if (!error.status || error.status >= 500) timer = setTimeout(refreshOrder, 10000);
+      }
+    }
+  }
+  async function submit() {
+    if (busy || closed) return;
+    busy = true;
+    paint();
+    try {
+      if (!draft.pending) {
+        const current = rule(), text = prompt.value.trim();
+        const refs = [...files.files];
+        if (text.length < 8) throw new Error("Добавь описание от 8 символов.");
+        if (refs.length < current.references.min_files || refs.length > current.references.max_files) {
+          throw new Error("Допустимо фото: " + current.references.images.join("–") + ".");
+        }
+        for (const file of refs) {
+          if (!limits[file.type] || !file.type.startsWith("image/") || file.size > limits[file.type] * 1048576) {
+            throw new Error("Проверь формат и размер фото. Допустимо JPEG, PNG или WebP до 12 МБ.");
+          }
+        }
+        const spec = {model: model.value, mode: mode.value, resolution: resolution.value,
+          aspect_ratio: ratio.value, prompt: text, reference_ids: []};
+        if (current.durations.length) spec.duration = Number(duration.value);
+        if (current.audio?.length) spec.audio = audio.checked;
+        for (const file of refs) spec.reference_ids.push((await upload(file)).id);
+        if (closed) return;
+        const quote = await api("/mini-studio/quote", {method: "POST", body: spec, timeout: 90000});
+        if (closed) return;
+        if (quote.effective_model !== spec.model || quote.resolution !== spec.resolution ||
+            quote.mode !== spec.mode || quote.aspect_ratio !== spec.aspect_ratio) {
+          throw new Error("Параметры расчёта изменились. Обнови страницу.");
+        }
+        if (quote.paid_credits < quote.price) {
+          throw new Error("Не хватает " + (quote.price - quote.paid_credits) + " оплаченных кредитов.");
+        }
+        const summary = [selected().name, spec.resolution, spec.aspect_ratio,
+          spec.duration && spec.duration + " с", current.audio?.length && (spec.audio ? "со звуком" : "без звука")];
+        if (!(await confirm(summary.filter(Boolean).join(" · ") +
+          ". Списать " + quote.price + " оплаченных кредитов?")) || closed) return;
+        draft.pending = {...spec, quote_id: quote.quote_id, price: quote.price, client_id: crypto.randomUUID()};
+      }
+      draft.order = await api("/mini-studio/generations", {method: "POST", body: draft.pending, timeout: 90000});
+      delete draft.pending;
+      clearTimeout(timer);
+      await refreshOrder();
+    } catch (error) {
+      if (error.status) delete draft.pending;
+      if (!closed) info.textContent = error.message || "Не удалось выполнить запрос.";
+    } finally {
+      busy = false;
+      if (!closed) paint();
+    }
+  }
+  model.addEventListener("change", () => syncModel());
+  mode.addEventListener("change", syncMode);
+  for (const control of [resolution, ratio, duration, audio, prompt, files]) control.addEventListener("input", change);
+  onClose(() => { closed = true; clearTimeout(timer); });
+  api("/mini-studio/models").then(data => {
+    if (closed) return;
+    models = data.models;
+    limits = data.upload_limits;
+    if (!models.length) { info.textContent = "Студия временно недоступна."; return; }
+    const pending = draft.pending;
+    options(model, models.map(item => item.id), pending?.model, id => models.find(item => item.id === id).name);
+    draft.pending = null;
+    syncModel(pending?.mode);
+    if (pending && pending.model === model.value && pending.mode === mode.value) {
+      draft.pending = pending;
+      resolution.value = pending.resolution;
+      ratio.value = pending.aspect_ratio;
+      if (pending.duration) duration.value = String(pending.duration);
+      audio.checked = pending.audio ?? false;
+      paint();
+    }
+    form.hidden = false;
+    void refreshOrder();
+  }).catch(error => { if (!closed) info.textContent = error.message || "Не удалось открыть студию."; });
+  return panel;
+};

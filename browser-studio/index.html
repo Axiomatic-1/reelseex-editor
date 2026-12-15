@@ -5,19 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
-  <link rel="stylesheet" href="/web-studio/static/studio.css?v=7">
-  <script src="/web-studio/static/studio.js?v=8" defer></script>
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=rx11">
+  <script src="/web-studio/music/panel.js?v=rx11" defer></script>
+  <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
+  <script src="/web-studio/static/studio.js?v=rx11" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
-    <nav aria-label="Разделы"><a href="#gallery">Галерея</a><a href="#composer">Студия</a><a href="#catalog">Цены</a><a href="#music">Музыка</a><a href="/web-studio/replace/">Замена героя</a></nav>
+    <nav aria-label="Разделы"><a href="#gallery">Галерея</a><a href="#composer">Студия</a><a href="#catalog">Цены</a><a href="#music">Звук</a><a href="/web-studio/replace/">Замена героя</a></nav>
     <button id="account-button" class="outline" type="button">Войти</button></header>
   <main>
     <section class="intro">
       <div><p class="eyebrow">REELSEEX / WEB STUDIO</p><h1>Студия видео<br>и изображений</h1>
       <p>Выбери стиль или опиши свою идею. Сравни цены без регистрации. После входа получишь точный расчёт.</p>
-      <p id="availability" class="notice" hidden>Для фото и видео на сайте доступен расчёт. Видео Happy Wan можно запустить в боте. У музыки отдельная форма ниже.</p></div>
-      <a href="#composer" class="button primary">Новый проект <span aria-hidden="true">↗</span></a>
+      <p id="availability" class="notice" hidden>Для фото и видео на сайте доступен расчёт. Видео Happy Wan можно запустить в боте. Для звука есть отдельная форма ниже.</p></div>
+      <div class="intro-actions">
+        <a href="#composer" class="button primary">Новый проект <span aria-hidden="true">↗</span></a>
+        <a href="#own-media-tools" class="button outline" id="own-media-link" hidden>Обработать свои файлы</a>
+      </div>
     </section>
     <div class="workspace">
       <section id="gallery" aria-labelledby="gallery-title">
@@ -68,36 +73,9 @@
       </section>
     </div>
     <p><a class="button outline" href="/web-studio/replace/">Замена героя на видео</a></p>
+    <div id="own-media-tools" hidden></div>
     <section id="music" class="panel music-panel" aria-labelledby="music-title">
-      <h2 id="music-title">Музыка и дорожки</h2>
-      <div class="music-tools" id="music-tools" role="status">Загружаю Suno…</div>
-      <form id="music-form" hidden>
-        <fieldset id="music-fields">
-          <label for="music-model">Инструмент</label><select id="music-model"></select>
-          <div id="music-mode-row"><label for="music-mode">Режим</label><select id="music-mode"></select></div>
-          <div id="music-prompt-row"><label for="music-prompt">Идея трека</label>
-            <textarea id="music-prompt" maxlength="3000" rows="3"></textarea></div>
-          <div id="music-style-row"><label for="music-style">Стиль</label>
-            <input id="music-style" type="text" maxlength="1000" placeholder="Инди-поп, тёплый вокал, гитара"></div>
-          <div id="music-lyrics-row"><label for="music-lyrics">Текст песни</label>
-            <textarea id="music-lyrics" maxlength="5000" rows="4"></textarea></div>
-          <div id="music-duration-row"><label for="music-duration">Длина в секундах, 10–360</label>
-            <input id="music-duration" type="number" step="1" min="10" max="360"></div>
-          <div id="music-continue-row"><label for="music-continue">С какой секунды продолжить</label>
-            <input id="music-continue" type="number" step="0.1" min="1" max="479.9"></div>
-          <div id="music-audio-row"><label for="music-audio">Исходное аудио</label>
-            <input id="music-audio" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.opus">
-            <p class="quiet" id="music-audio-hint"></p></div>
-          <button id="music-quote" class="button primary" type="submit">Рассчитать стоимость</button>
-        </fieldset>
-        <div id="music-confirm" hidden></div>
-      </form>
-      <p id="music-feedback" class="quiet" role="status" aria-live="polite"></p>
-      <div class="section-head music-history-head">
-        <h3>История Suno</h3>
-        <button id="music-history-refresh" type="button" class="outline">Обновить</button>
-      </div>
-      <div id="music-history"></div>
+
     </section>
     <section id="profile" class="panel profile" aria-labelledby="profile-title">
       <p class="eyebrow">ЛИЧНОЕ</p><h2 id="profile-title">Кабинет</h2>

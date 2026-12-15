@@ -46,7 +46,7 @@
   const HOURS = [7, 8, 9, 10, 12, 15, 18, 20, 22];
   const STATUS = {collecting: "собираю клипы", queued: "в очереди", running: "монтирую", done: "готов", error: "ошибка", cancelled: "отменён"};
   const REASON = {swap: "замена героя", refund_swap: "возврат за замену", montage: "монтаж", refund_montage: "возврат за монтаж", analysis: "разбор", an: "разбор", refund_an: "возврат за разбор",
-    script: "сценарий", sc: "сценарий", refund_sc: "возврат за сценарий", welcome: "подарок на старт", bonus: "подарок", music: "музыка Suno", refund_music: "возврат за музыку", swap_release: "возврат резерва", color: "экспорт цвета", stars: "пополнение ⭐", usdt: "пополнение USDT", stars_refund: "возврат ⭐", refund: "возврат",
+    script: "сценарий", sc: "сценарий", refund_sc: "возврат за сценарий", welcome: "подарок на старт", bonus: "подарок", music: "заказ звука", refund_music: "возврат за звук", swap_release: "возврат резерва", color: "экспорт цвета", stars: "пополнение ⭐", usdt: "пополнение USDT", stars_refund: "возврат ⭐", refund: "возврат",
     grant: "начисление", admin: "начисление", project_transfer: "перевод из подарочных", project_swap: "на замену за счёт проекта"};
   const hasSecondary = !!(tg && tg.SecondaryButton && tg.isVersionAtLeast && tg.isVersionAtLeast("7.10"));
   const LIMITS = {clips: 10, total_s: 300, upload_mb: 200};   // запасные лимиты, пока сервер не прислал mo.limits
@@ -248,6 +248,7 @@
     const headers = {Authorization: "tma " + tg.initData};
     const init = {method, headers};
     if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
+    if (opts.file) { headers["Content-Type"] = "application/octet-stream"; init.body = opts.file; }
     if (method === "GET") return readApi(path, init, opts.timeout || 16000);
     // При потере ответа исход операции неизвестен. Повтор может создать второй заказ или списание.
     const controller = opts.timeout ? new AbortController() : null;
@@ -457,6 +458,8 @@
     const q = new URLSearchParams(location.search);
     p = String(p || q.get("screen") || q.get("tgWebAppStartParam") || "").trim();
     if (!p) return null;
+    if (p === "audio" && !DEMO) return {tab:"sounds",card:{type:"audio"}};
+    if (p === "media" && !DEMO) return {tab:"montage",card:{type:"media"}};
     if (p === "keys" && !DEMO) return {tab:"profile",card:{type:"keys"}};
     if (p === "admin" && S.me && S.me.is_admin && !DEMO) return {tab:"profile",card:{type:"admin"}};
     let m;
@@ -524,10 +527,23 @@
   }
   function renderCard(card) {
     switch (card.type) {
+      case "audio": return (card.panel ||= renderAudioPanel());
+      case "media": return card.panel ||= motionPanel();
       case "keys": return !DEMO ? (card.panel ||= window.openStudioKeys({
         api, base: () => API, h, section, row, confirm: confirmDialog, toast,
         cleanup: fn => { card.back = fn; card.cleanup = fn; }
       })) : stateBox("🔒", "Открой из Telegram");
+      case "mini-studio": return (card.panel ||= window.openMiniStudio({
+        h, api, confirm: confirmDialog, draft: (S.miniStudioDraft ||= {}),
+        upload: async file => {
+          const reply = await fetch(API + "/mini-studio/references", {
+            method: "POST", body: file, signal: AbortSignal.timeout(90000),
+            headers: {Authorization: "tma " + tg.initData, "Content-Type": file.type},
+          });
+          return parseReply(reply.status, await reply.text());
+        },
+        onClose: cleanup => { card.back = cleanup; card.cleanup = cleanup; },
+      }));
       case "anime": return (card.panel ||= window.openAnimePanel({
         h, api, demo: DEMO, confirm: confirmDialog,
         draft: (S.animeDraft ||= {}),
@@ -650,6 +666,50 @@
     finally { O.saving = false; mainProgress(false); render(); }
   }
 
+  let motionCatalog;
+  function loadMotionCatalog() {
+    return api("/v1/media-tools/catalog").then(({tools}) => (motionCatalog = tools));
+  }
+  function motionPanel() {
+    const box = h("div", null, ["Загружаем инструменты…"]);
+    const prefix = "/v1/media-tools";
+    const headers = {Authorization: "tma " + tg.initData};
+    const tools = () => motionCatalog ? Promise.resolve(motionCatalog) : loadMotionCatalog();
+    tools().then(catalog => {
+      box.replaceChildren(window.openMotionTools({
+        catalog, canOrder: () => true, onPaid: reloadMe,
+        request: async (path, options = {}) => {
+          if (!options.body) return api(prefix + path, {method: options.method, body: options.json});
+          const response = await fetch(API + prefix + path, {...options, headers: {...headers, ...options.headers}});
+          return parseReply(response.status, await response.text());
+        },
+        download: async id => {
+          const result = await fetch(API + prefix + "/orders/" + id + "/content", {headers});
+          if (!result.ok) throw new Error("Видео недоступно для скачивания.");
+          const object = URL.createObjectURL(await result.blob());
+          const link = h("a", {href: object, download: "reelseex-" + id + ".mp4"});
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(object), 60000);
+        },
+      }));
+    }).catch(() => box.replaceChildren(errorBox({message: "Каталог временно недоступен."}, () => {
+      if (S.card?.type === "media") { S.card.panel = null; render(); }
+    })));
+    return box;
+  }
+  function motionEntry() {
+    const slot = h("div");
+    if (DEMO) return slot;
+    const tools = motionCatalog ? Promise.resolve(motionCatalog) : loadMotionCatalog();
+    tools.then(items => {
+      if (items.length) slot.appendChild(h("button", {class: "act", onclick: () => openCard({type: "media"})},
+        ["Инструменты для своих файлов"]));
+    }).catch(() => {});
+    return slot;
+  }
+
   // ---------- Монтаж ----------
   function renderMontageTab() {
     const M = S.montage, root = h("div");
@@ -668,6 +728,7 @@
       h("span", null, [h("strong", null, ["Цвет по референсу"]), h("small", null, ["Кинонаборы и свой кадр"])]),
       h("span", {"aria-hidden": "true"}, ["›"]),
     ]));
+    root.appendChild(motionEntry());
     root.appendChild(renderHistory());
     // опросы: клипы приходят из чата — current раз в 4 с; рендер — раз в 3 с
     if (!mo || mo.status === "collecting") setPoll("current", () => loadCurrent(true), 4000);
@@ -1705,7 +1766,21 @@
         h("small", null, [S.animeDraft?.prompt ? "Продолжить с моим описанием" : "Выбери стиль и придумай сцену"])]),
       h("span", {"aria-hidden": "true"}, ["›"]),
     ]);
-    const head = (sub) => h("div", {class: "top generation-top"}, [h("div", null, [h("h1", null, ["Генерация"]), sub ? h("div", {class: "sub"}, [sub]) : null]), creditsBadge(true)]);
+    const studioEntry = !DEMO && !card.id && S.me?.mini_studio_enabled ? h("button", {
+      class: "color-entry", onclick: () => openCard({type: "mini-studio"}),
+    }, [
+      h("span", {class: "color-entry-icon", "aria-hidden": "true"}, ["✦"]),
+      h("span", null, [h("strong", null, ["Студия видео и фото"]),
+        h("small", null, ["Grok, Seedance Mini, Veo и GPT Image"])]),
+      h("span", {"aria-hidden": "true"}, ["›"]),
+    ]) : null;
+    const head = (sub) => h("div", null, [
+      h("div", {class: "top generation-top"}, [
+        h("div", null, [h("h1", null, ["Генерация"]), sub ? h("div", {class: "sub"}, [sub]) : null]),
+        creditsBadge(true),
+      ]),
+      studioEntry,
+    ]);
     if (!card.id && W.historyId) {
       W.historyId = null; W.cur = undefined; W.error = null;
     }
@@ -1758,9 +1833,26 @@
     finally { state.loading = false; if (S.tab === tab && !S.card) render(); }
   }
 
+  function renderAudioPanel() {
+    const panel = h("div", {class: "sec mini-music"});
+    if (typeof window.mountMusicPanel !== "function") return stateBox("♪", "Инструменты звука не загрузились");
+    const musicApi = (path, opts={}) => api("/"+path, {
+      method: opts.method, body: opts.json, file: opts.body,
+    });
+    const music = window.mountMusicPanel(panel, {api:musicApi, signedIn:()=>Boolean(S.me), onPaid:reloadMe});
+    api("/music/catalog").then(music.catalog).catch((e) => {
+      panel.querySelector("#music-tools").textContent=e.message || "Инструменты звука недоступны.";
+    });
+    queueMicrotask(() => { void music.history(); });
+    return panel;
+  }
+
   function renderSoundsTab() {
     const Z = S.sounds;
     const root = h("div", null, [h("h1", null, ["Звуки из Instagram Reels"])]);
+    if (!DEMO) root.prepend(section("Звук", [
+      h("button", {class: "act primary", onclick: () => openCard({type:"audio"})}, ["Музыка, озвучка и перевод"]),
+    ]));
     const status = discoveryState("sounds", Z, "/sounds", "Подтверждённых звуков пока нет");
     if (status) { root.appendChild(status); return root; }
     root.appendChild(h("p", {class: "hint"}, ["Слушай в Instagram. Доступность зависит от аккаунта. Звук в экспорт не добавляется."]));
