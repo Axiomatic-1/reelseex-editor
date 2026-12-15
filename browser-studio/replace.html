@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Замена героя · ReelseeX</title>
   <link rel="stylesheet" href="/web-studio/static/studio.css?v=7">
-  <script defer src="/web-studio/replace/replace.js?v=1"></script>
+  <script defer src="/web-studio/replace/replace.js?v=2"></script>
 </head>
 <body>
   <header class="topbar">
@@ -13,11 +13,11 @@
   </header>
   <main>
     <section class="intro"><div><h1>Замена героя</h1>
-      <p>Nemesis меняет одного человека на героя с фото. Исходный звук сохраняется, готовое видео — в 1080p.</p>
+      <p>Замени героя по фото и сохрани звук исходного ролика. Готовое видео в 1080p появится здесь и в Telegram.</p>
     </div></section>
     <section class="panel profile" aria-labelledby="replace-title">
       <h2 id="replace-title">Ролик и фото</h2>
-      <p>Видео 4–30 секунд, 9:16 или 16:9, до 47 МБ. В первом кадре должен быть один человек. Для замены нужно одно фото нового героя в JPEG, PNG или WebP.</p>
+      <p id="requirements"></p>
       <p id="tariff" class="quiet"></p>
       <p id="feedback" class="quiet" role="status" aria-live="polite"></p>
       <a id="login" class="button outline" href="/web-studio/#profile" hidden>Войти в кабинет</a>
@@ -26,8 +26,15 @@
         <label for="clip">Исходное видео</label><input id="clip" type="file" accept="video/mp4,video/quicktime,.mp4,.mov">
         <label for="photo">Фото нового героя</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
         <p id="selected" class="quiet"></p>
+        <div id="photos"></div>
+        <div id="describe" hidden>
+          <label for="description">Внешность и одежда героя</label>
+          <textarea id="description" rows="2" maxlength="500"></textarea>
+          <button id="save-description" class="button outline" type="button">Сохранить описание</button>
+        </div>
+        <p id="preparation" class="quiet"></p>
         <p id="price"></p>
-        <label class="check"><input id="consent" type="checkbox"> В первом кадре один человек. У меня есть разрешение на использование внешности.</label>
+        <label class="check"><input id="consent" type="checkbox"> <span id="consent-text"></span></label>
         <button id="confirm" class="button primary" type="submit">Подтвердить запуск</button>
         <button id="cancel" class="button outline" type="button">Удалить черновик</button>
       </form>
