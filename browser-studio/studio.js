@@ -144,7 +144,7 @@ function renderReferences() {
   if(rule.videos[1])formats.push("MP4 "+rule.videos.join("–")+
     (rule.video_seconds?.length ? " ("+rule.video_seconds.join("–")+" с)" : ""));
   $("ref-hint").textContent=state.account ?
-    formats.join(" · ")+". Выбери или перетащи файлы. Загрузим при расчёте."+
+    (currentMode()?.input_hint || formats.join(" · ")+". Выбери или перетащи файлы. Загрузим при расчёте.")+
     (rule.videos[1] ? " Видео H.264, 24–60 кадров/с, каждая сторона 700–4096 px, до "+state.uploadLimits["video/mp4"]+" МБ." :
       rule.video_resolutions ? " Видеореференсы доступны в "+rule.video_resolutions.join(", ")+".":"") :
     "Войди, чтобы добавить файлы и рассчитать стоимость.";
@@ -199,6 +199,8 @@ function syncMode(useSelection=true) {
 }
 function syncModel(desired) {
   const m=currentModel();
+  $("model-hint").hidden=!m?.description;
+  $("model-hint").textContent=m?.description || "";
   options("mode",(m?.modes || []).map(x=>[x.id,modes[x.id] || x.id]),desired);
   syncMode();
 }

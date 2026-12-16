@@ -8,7 +8,8 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
     "image-edit": "Изменить фото",
   };
   const phases = {queued: "В очереди", running: "Генерируется", done: "Результат отправлен в бот", error: "Ошибка"};
-  const model = h("select", {id: "mini-studio-model"});
+  const model = h("select", {id: "mini-studio-model", "aria-describedby": "mini-studio-model-hint"});
+  const modelHint = h("small", {id: "mini-studio-model-hint"});
   const mode = h("select", {id: "mini-studio-mode"});
   const resolution = h("select", {id: "mini-studio-resolution"});
   const ratio = h("select", {id: "mini-studio-ratio"});
@@ -26,7 +27,9 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
   const audioField = field("Со звуком", audio);
   const filesField = field("Фото", files);
   filesField.append(fileHint);
-  const form = h("div", {class: "mini-studio-form"}, [field("Модель", model), field("Режим", mode),
+  const modelField = field("Модель", model);
+  modelField.append(modelHint);
+  const form = h("div", {class: "mini-studio-form"}, [modelField, field("Режим", mode),
     field("Качество", resolution), field("Пропорции", ratio), durationField, audioField,
     field("Описание", prompt), filesField, button]);
   form.hidden = true;
@@ -56,11 +59,15 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
     audio.checked = Boolean(current.audio?.includes(true));
     files.value = "";
     filesField.hidden = !current.references.max_files;
-    fileHint.textContent = "Фото: " + current.references.images.join("–") + ". JPEG, PNG, WebP.";
+    fileHint.textContent = (current.input_hint || "Фото: " + current.references.images.join("–") + ".") +
+      " JPEG, PNG, WebP.";
     change();
   }
   function syncModel(preferred) {
-    options(mode, selected().modes.map(item => item.id), preferred, value => labels[value]);
+    const current = selected();
+    modelHint.textContent = current.description || "";
+    modelHint.hidden = !current.description;
+    options(mode, current.modes.map(item => item.id), preferred, value => labels[value]);
     syncMode();
   }
   function paint() {
