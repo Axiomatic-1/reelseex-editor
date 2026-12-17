@@ -87,7 +87,7 @@ h2 { font-size: clamp(1.32rem, 3vw, 2rem); }
   text-decoration: none;
   overflow: clip;
 }
-.preview img { width: 100%; height: 100%; object-fit: cover; color: var(--muted); }
+.preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 42%; color: var(--muted); }
 .featured .preview { aspect-ratio: 5 / 4; }
 .reel-info { min-width: 0; overflow-wrap: anywhere; }
 .reel-info h2 a { text-decoration: none; }
@@ -112,6 +112,6 @@ aside a[aria-current] { color: var(--accent); }
 }
 @media (max-width: 38rem) {
   .featured { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .featured .preview { aspect-ratio: 5 / 3; }
+  .featured .preview { aspect-ratio: 1; }
   .reel:not(.featured) .actions { display: grid; justify-items: start; }
 }
