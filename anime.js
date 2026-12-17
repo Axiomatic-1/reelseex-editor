@@ -12,7 +12,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
   const replenish = h("button", {class:"act primary", hidden:true, onclick: () => {
     Object.assign(draft, {prompt:prompt.value, style, seconds});
     topUp();
-  }}, ["Пополнить баланс"]);
+  }}, ["Проверить баланс"]);
   const prices = h("div", {class: "anime-prices", role: "group", "aria-label": "Длительность и цена"});
   const styles = h("div", {class: "color-grid", role: "group", "aria-label": "Стиль"});
   const balance = h("p", {class: "anime-note"});

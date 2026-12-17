@@ -9,13 +9,11 @@ let topupReturn = null;
 let telegramMiniApp = /(?:^|[#&?])tgWebApp(?:Data|Platform|Version)=/.test(location.hash + location.search) ||
   Boolean(window.Telegram?.WebApp?.initData || window.TelegramWebviewProxy ||
     typeof window.external?.notify === "function");
-let topupRequested = new URLSearchParams(location.search).get("payment")==="sbp";
 try {
   if(telegramMiniApp)sessionStorage.setItem("reelseex-telegram-mini-app","1");
   else telegramMiniApp=sessionStorage.getItem("reelseex-telegram-mini-app")==="1";
   selection = JSON.parse(sessionStorage.getItem("reelseex-studio-selection") || "{}");
   topupReturn = sessionStorage.getItem("reelseex-topup-return");
-  topupRequested ||= sessionStorage.getItem("reelseex-topup-intent")==="1";
 } catch {}
 const node=(tag,text,cls)=>{const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(cls)e.className=cls; return e;};
 const button=(text,action,cls="outline")=>{const e=node("button",text,cls);e.type="button";e.addEventListener("click",action);return e;};
@@ -58,14 +56,11 @@ function takeAuthDraft() {
 async function auth(provider, intent, returnToComposer=false) {
   try {
     const redirect=await api("auth/"+provider+"/"+intent,{method:"POST"});
-    if(!telegramMiniApp && topupRequested) {
-      try {sessionStorage.setItem("reelseex-topup-intent","1");} catch {}
-    }
     storeSelection();
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({
         prompt:$("prompt").value, expires:Date.now()+15*60*1000,
-        profile:intent==="link" && !returnToComposer, hadFiles:Boolean($("refs").files.length)
+        profile:!returnToComposer && (intent==="link" || location.hash==="#profile"), hadFiles:Boolean($("refs").files.length)
       }));
     } catch {}
     location.assign(redirect.url);
@@ -320,22 +315,7 @@ function renderTopup(data) {
   const area=$("topup-methods");
   area.replaceChildren();
   if(!state.enabled)area.append(node("p","Пополнение доступно для общего баланса ReelseeX. Использовать кредиты можно в боте.","quiet"));
-  if(!telegramMiniApp)renderSbp(area,data);
-  if(data.stars.length){
-    area.append(node("h3",data.stars_days?"Telegram Stars · 30 дней":"Telegram Stars · разово"));
-    if(data.stars_days)area.append(node("p","Срок с оплаты. Продление вручную, без автосписаний.","quiet"));
-    for(const pack of data.stars){
-      const pay=button(money(pack.credits)+" · "+pack.stars+" ⭐",()=>runTopup(pay,async()=>{
-        const reply=await api("payments/stars",{method:"POST",json:{credits:pack.credits}});
-        location.assign(reply.url);
-      }));
-      area.append(pay);
-    }
-    const refresh=button("Обновить баланс",()=>runTopup(refresh,async()=>{
-      state.account=await api("account");renderAccount();topupStatus("Баланс "+money(state.account.total_credits));
-    }));
-    const controls=node("div");controls.append(refresh);area.append(controls);
-  }
+  renderSbp(area,data);
 }
 
 function renderSbp(area,data) {
@@ -416,6 +396,7 @@ function renderSbp(area,data) {
 }
 
 async function openTopup(returnId) {
+  if(telegramMiniApp)return;
   const dialog=$("topup-dialog");
   $("topup-methods").replaceChildren();topupStatus("Загружаем способы оплаты…");
   if(!dialog.open)dialog.showModal();
@@ -496,8 +477,8 @@ function renderAccount() {
   if(u.linked.includes("google"))area.append(node("p","Google подключён.","quiet"));
   for(const pack of u.packages || [])area.append(node("p",(pack.kind==="generation" ? pack.remaining+" ролик" : money(pack.remaining))+
     " · до "+localDate.format(new Date(pack.expires_at)),"quiet"));
-  if(u.telegram)area.append(node("p","Telegram подключён.","quiet"),
-    button(u.packages?.length?"Продлить пакет вручную":state.monthlyPlans.length?"Купить или продлить пакет":"Пополнить баланс",()=>openTopup()));
+  if(u.telegram)area.append(node("p","Telegram подключён.","quiet"));
+  if(u.telegram && !telegramMiniApp)area.append(button(u.packages?.length?"Продлить пакет вручную":state.monthlyPlans.length?"Купить или продлить пакет":"Пополнить баланс",()=>openTopup()));
   for(const [provider,label] of [["telegram","Telegram"],["google","Google"]]) {
     if(!u.linked.includes(provider) && (provider!=="telegram" || !u.telegram)) {
       if(state.auth[provider])area.append(button("Привязать "+label,()=>auth(provider,"link")));
@@ -602,7 +583,8 @@ async function submitProject(event) {
               "Привязка Telegram сейчас недоступна.") :
             usingPass ? "При запуске используем один ролик из пакета." :
             !canSubmit && canUsePass ? "Можно использовать пакет на один ролик." :
-            !canSubmit ? "Для запуска не хватает "+money(quote.price-account.credits)+" Пополни баланс в кабинете." :
+            !canSubmit ? "Для запуска не хватает "+money(quote.price-account.credits)+
+            (telegramMiniApp ? " Покупки в Telegram отключены." : " Пополни баланс в кабинете.") :
             "Кредиты спишутся при запуске.");
         $("confirm-profile").hidden=!allowed || canSubmit || canUsePass;
         $("confirm-submit").hidden=$("confirm-submit").disabled=!canSubmit;
@@ -744,7 +726,7 @@ function clearMusicAccount() { musicPanel.reset(); }
   if(outcome){
     const draft=takeAuthDraft();
     if(draft)$("prompt").value=draft.prompt;
-    const target=draft?.profile || (!telegramMiniApp && topupRequested) ? "profile" : "composer";
+    const target=draft?.profile ? "profile" : "composer";
     history.replaceState(null,"",location.pathname+"#"+target);
     requestAnimationFrame(()=>$(target).scrollIntoView());
     if(outcome==="ok")project(state.account ? "Вход подтверждён."+(draft?.hadFiles?" Выбери файлы заново.":"") :
@@ -754,15 +736,5 @@ function clearMusicAccount() { musicPanel.reset(); }
   if(!telegramMiniApp && topupReturn && /^[\da-f-]{36}$/.test(topupReturn)){
     if(state.account?.telegram)await openTopup(topupReturn);
     else if(!state.account && !$("login-dialog").open)showLogin();
-  } else if(!telegramMiniApp && topupRequested){
-    if(state.account?.telegram){
-      topupRequested=false;
-      try {sessionStorage.removeItem("reelseex-topup-intent");} catch {}
-      const url=new URL(location.href);
-      url.searchParams.delete("payment");
-      url.hash="profile";
-      history.replaceState(null,"",url);
-      await openTopup();
-    } else if(!state.account && !$("login-dialog").open)showLogin();
   }
 })();

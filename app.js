@@ -61,7 +61,7 @@
     sounds: {items: [], page: 0, hasMore: true, loading: false, error: null},
     trends: {items: [], offset: 0, limit: 5, collecting: false, loading: false, loaded: false, hasMore: true, error: null, link: "", linkBusy: false},
     radar: {items: null, max: 30, loading: false, error: null, link: "", linkBusy: false},
-    profile: {ledger: undefined, ledgerOpen: false, packsOpen: false, aboutDraft: null, savingAbout: false, usdt: null, usdtBusy: false},
+    profile: {ledger: undefined, ledgerOpen: false, aboutDraft: null, savingAbout: false},
     // замена героя (§3.7): cur — черновик или идущая замена; info — {enabled, price_per_s, limits}; up — {name, pct} идущей загрузки
     swap: {cur: undefined, info: null, loading: false, error: null, list: null, text: "", link: "", busy: false, up: null, consent: false},
     cards: {}, timers: {}, renderPending: false
@@ -547,7 +547,7 @@
       case "anime": return (card.panel ||= window.openAnimePanel({
         h, api, demo: DEMO, confirm: confirmDialog,
         draft: (S.animeDraft ||= {}),
-        topUp: openPacks,
+        topUp: openCreditProfile,
         onClose: (cleanup) => { card.back = cleanup; card.cleanup = cleanup; },
       }));
       case "color": return (card.panel ||= window.openColorPanel({
@@ -932,9 +932,9 @@
     if (low && clips.length) root.appendChild(h("p", {class: "warn center"},
       ["Не хватает " + (mo.cost - mo.credits) + " кр. Черновик останется в монтаже."]));
     root.appendChild(h("p", {class: "foot"}, [clips.length ? "Ролик — 9:16, до минуты." : "Настройки сохранятся — клипы можно добавить потом."]));
-    const action = low && clips.length ? "Пополнить баланс" : "Смонтировать · " + mo.cost + " кр.";
+    const action = low && clips.length ? "Проверить баланс" : "Смонтировать · " + mo.cost + " кр.";
     setButtons({text: M.uploading ? "⏳ Загружаю клипы…" : M.savingWish ? "Сохраняю…" : action,
-      active: clips.length > 0 && (low || can.go !== false) && !M.busy && !M.uploading, onClick: low ? openPacks : goMontage},
+      active: clips.length > 0 && (low || can.go !== false) && !M.busy && !M.uploading, onClick: low ? openCreditProfile : goMontage},
       can.cancel === false ? null : {text: "Отмена", active: !M.busy && !M.uploading, onClick: cancelMontage});
     return root;
   }
@@ -1152,8 +1152,7 @@
     } catch (e) { if (e.status === 401) { showAuth(); return; } }
     if (S.card && S.card.type === "montage" && S.card.id === id) render();
   }
-  function openPacks() {
-    S.profile.packsOpen = true;
+  function openCreditProfile() {
     go("profile");
   }
   function renderNoCredits(card) {
@@ -1161,8 +1160,8 @@
     const text = card.paidOnly
       ? "Для замены героя нужно " + need + ", доступно " + have + "."
       : need !== undefined ? "Нужно " + plural(need, "кредит", "кредита", "кредитов") + ", у тебя " + have + "." : (card.message || "Не хватает кредитов.");
-    const box = stateBox("💳", card.paidOnly ? "Не хватает кредитов для замены" : "Не хватает кредитов", text + " Доступные способы пополнения есть в профиле.", [
-      h("button", {class: "act primary", onclick: () => { S.profile.packsOpen = true; S.card = null; go("profile"); }}, ["Пополнить"]),
+    const box = stateBox("💳", card.paidOnly ? "Не хватает кредитов для замены" : "Не хватает кредитов", text + " Покупки в Telegram отключены.", [
+      h("button", {class: "act primary", onclick: openCreditProfile}, ["Баланс"]),
       h("button", {class: "act", onclick: closeCard}, ["Назад"])
     ]);
     return box;
@@ -1654,8 +1653,8 @@
       h("p", {class: paid < sw.cost ? "warn" : "hint"}, ["Доступно для замены " + paid + " кр." +
         (paid < sw.cost ? " Не хватает " + (sw.cost - paid) + " кр." : "")])]));
     const low = Boolean(sw.cost && paid < sw.cost);
-    setButtons({text: low ? "Пополнить баланс" : "Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""),
-      active: (low || !!sw.can.go) && !W.busy && !(cast && castDraft(sw).edits.size), onClick: low ? openPacks : swapGo},
+    setButtons({text: low ? "Проверить баланс" : "Заменить" + (sw.cost ? " · " + sw.cost + " кр." : ""),
+      active: (low || !!sw.can.go) && !W.busy && !(cast && castDraft(sw).edits.size), onClick: low ? openCreditProfile : swapGo},
       {text: "Отмена", active: !W.busy, onClick: swapCancel});
     return box;
   }
@@ -2094,11 +2093,9 @@
     const prices = me.prices || {};
     root.appendChild(section("Кредиты", [
       h("div", {class: "row"}, [h("div", {class: "lbl"}, [h("span", {class: "bignum"}, [String(me.credits)]), h("small", null, ["разбор " + prices.analysis + " · сценарий " + prices.script + " · монтаж " + prices.montage + " кр."]),
-        h("small", null, ["из них на генерацию и замену: " + paidCredits() + " кр."])]),
-        h("button", {class: "act primary", onclick: () => { P.packsOpen = !P.packsOpen; haptic(); render(); }}, [P.packsOpen ? "Скрыть" : "Пополнить"])]),
+        h("small", null, ["из них на генерацию и замену: " + paidCredits() + " кр."])])]),
       ...(me.packages || []).map(p => h("p", {class:"hint"},
         [(p.kind === "generation" ? p.remaining + " ролик" : p.remaining + " кр.") + " · до " + new Date(p.expires_at).toLocaleString("ru-RU")])),
-      P.packsOpen ? renderPacks() : null,
       h("div", {class: "acts"}, [h("button", {class: "act", onclick: () => { P.ledgerOpen = !P.ledgerOpen; haptic(); if (P.ledgerOpen && P.ledger === undefined) loadLedger(); render(); }}, [P.ledgerOpen ? "Скрыть историю" : "История списаний"])]),
       P.ledgerOpen ? renderLedger() : null
     ]));
@@ -2130,107 +2127,6 @@
     ]));
     root.appendChild(h("p", {class: "foot"}, ["Вопросы и помощь: ", me.support ? h("button", {class: "lnk", onclick: () => openLink("https://t.me/" + String(me.support).replace(/^@/, ""))}, [me.support]) : "в чате с ботом"]));
     return root;
-  }
-  function renderPacks() {
-    const packs = S.me.stars_packs || [], upacks = S.me.usdt_packs || [], P = S.profile;
-    if (P.usdt) return renderUsdtInvoice();
-    const monthly = S.me.monthly_plans || [];
-    if (!packs.length && !upacks.length && !monthly.length) return h("p", {class: "hint"}, ["Пакетов пока нет — напиши в поддержку."]);
-    const out = [];
-    if (S.me.stars_days) out.push(section("Пакеты на 30 дней", [
-      h("p", {class:"hint"}, ["Срок с оплаты. Продление вручную. Примеры ниже показывают расход всего пакета на одну услугу."]),
-      ...monthly.map(p => h("details", null, [
-        h("summary", null, ["На что хватит " + p.credits + " кр."]),
-        h("ul", null, p.examples.map(e => h("li", null, [e.count + " × " + e.label + " · по " + e.credits + " кр. · остаток " + e.remaining])))
-      ]))
-    ]));
-    else if (monthly.length) out.push(section("Пакеты на 30 дней", [
-      h("p", {class:"hint"}, ["СБП на сайте ReelseeX. Продление вручную. Примеры показывают, на сколько действий хватит пакета, если тратить его только на одну услугу."]),
-      ...monthly.map(p => h("details", null, [
-        h("summary", null, [new Intl.NumberFormat("ru-RU").format(p.kopecks / 100) + " ₽ · " +
-          (p.kind === "generation" ? "1 обычный ролик" : p.credits + " кр.")]),
-        h("ul", null, p.examples.map(example => h("li", null, [example.count + " × " + example.label])))
-      ]))
-    ]));
-    if (packs.length) out.push(h("div", {class: "packs"}, packs.map((p) => h("button", {class: "pack", disabled: P.paying, onclick: () => buyPack(p)}, [
-      h("b", null, [plural(p.credits, "кредит", "кредита", "кредитов")]), h("span", null, ["⭐ " + p.stars]),
-      h("small", null, [Math.round((p.stars / p.credits) * 10) / 10 + " ⭐ за кредит"])
-    ])).concat([h("p", {class: "hint", style: "flex-basis:100%"}, ["Оплата звёздами Telegram. Кредиты начислю сразу после оплаты — сообщение придёт в чат."])])));
-    if (upacks.length) out.push(h("div", {class: "packs"}, upacks.map((p) => h("button", {class: "pack", disabled: P.usdtBusy, onclick: () => buyUsdt(p)}, [
-      h("b", null, [plural(p.credits, "кредит", "кредита", "кредитов")]), h("span", null, [p.usdt + " USDT"]),
-      h("small", null, [Math.round((Number(p.usdt) / p.credits) * 1000) / 1000 + " USDT за кредит"])
-    ])).concat([h("p", {class: "hint", style: "flex-basis:100%"}, ["Оплата USDT в сети TON — из Telegram Wallet, Tonkeeper или другого кошелька TON."])])));
-    return h("div", null, out);
-  }
-  // Оплата USDT (TON): счёт с суммой и кодом, перевод делает сам пользователь в своём кошельке, сервер ловит его в блокчейне
-  function usdtStop() { const P = S.profile; if (P.usdtTimer) { clearInterval(P.usdtTimer); P.usdtTimer = null; } }
-  function usdtClose() { usdtStop(); S.profile.usdt = null; render(); }
-  function usdtRow(label, value, copyLabel) {
-    return h("div", {class: "row"}, [h("div", {class: "lbl"}, [h("small", null, [label]), h("b", {class: "mono"}, [value])]),
-      h("button", {class: "act", onclick: () => copyText(value)}, [copyLabel || "Скопировать"])]);
-  }
-  function renderUsdtInvoice() {
-    const inv = S.profile.usdt;
-    if (inv.status === "paid") return h("div", {class: "usdt"}, [h("p", {class: "ok"}, ["Оплата получена ✅ Начислил " + plural(inv.credits, "кредит", "кредита", "кредитов") + "."]),
-      h("div", {class: "acts"}, [h("button", {class: "act primary", onclick: usdtClose}, ["Готово"])])]);
-    if (inv.status === "expired") return h("div", {class: "usdt"}, [h("p", {class: "warn"}, ["Счёт истёк. Если ты уже перевёл деньги с кодом " + inv.code + " — они дойдут, кредиты начислю; иначе создай новый счёт."]),
-      h("div", {class: "acts"}, [h("button", {class: "act", onclick: usdtClose}, ["К пакетам"])])]);
-    const left = Math.max(0, Math.round((new Date(inv.expires_at).getTime() - Date.now()) / 60000));
-    return h("div", {class: "usdt"}, [
-      h("p", {class: "hint", style: "margin:0 0 6px"}, [plural(inv.credits, "кредит", "кредита", "кредитов") + " · переведи USDT в сети TON. Сумму и комментарий укажи точно как здесь — по ним я узнаю твой перевод."]),
-      usdtRow("Сумма, USDT", inv.amount),
-      usdtRow("Адрес (сеть TON)", inv.address),
-      usdtRow("Комментарий к переводу", inv.code),
-      h("div", {class: "acts"}, [
-        h("button", {class: "act primary", onclick: () => openLink(inv.links.tonkeeper)}, ["Открыть в Tonkeeper"]),
-        h("button", {class: "act", onclick: usdtClose}, ["Отмена"])]),
-      h("p", {class: "hint"}, [h("span", {class: "spin sm", "aria-hidden": "true"}), " Жду перевод · счёт действует ещё " + left + " мин. Обычно зачисление занимает до минуты после отправки. Если кошелёк не даёт добавить комментарий — хватит точной суммы."]),
-      h("p", {class: "hint"}, ["Только USDT и только сеть TON. Перевод в другой сети или другой монетой не дойдёт."])
-    ]);
-  }
-  async function usdtCheck() {
-    const P = S.profile, inv = P.usdt;
-    if (!inv || inv.status !== "pending") { usdtStop(); return; }
-    try {
-      const r = await api("/pay/usdt/invoice/" + inv.id);
-      if (!P.usdt || P.usdt.id !== r.id) return;
-      const was = P.usdt.status; P.usdt = r;
-      if (r.status !== "pending") usdtStop();
-      if (r.status === "paid" && was !== "paid") { haptic("success"); toast("Оплата получена — кредиты начислены"); reloadMe(); }
-      if (S.tab === "profile" && !S.card) render();
-    } catch (e) { /* сеть моргнула — спросим ещё раз */ }
-  }
-  async function buyUsdt(p) {
-    const P = S.profile;
-    if (P.usdtBusy) return;
-    P.usdtBusy = true; haptic("impact"); render();
-    try {
-      const r = await api("/pay/usdt/invoice", {method: "POST", body: {credits: p.credits}});
-      P.usdt = r; usdtStop();
-      if (!DEMO) P.usdtTimer = setInterval(usdtCheck, 7000);
-    } catch (e) { handleError(e); }
-    finally { P.usdtBusy = false; render(); }
-  }
-  async function buyPack(p) {
-    const P = S.profile;
-    if (P.paying) return;
-    P.paying = true; haptic("impact"); render();
-    try {
-      const r = await api("/pay/invoice", {method: "POST", body: {credits: p.credits}});
-      if (!r || !r.url) throw {status: 0, message: "Сервер не вернул ссылку на счёт"};
-      if (!DEMO && tg && tg.openInvoice) {
-        tg.openInvoice(r.url, (status) => {
-          if (status === "paid") { haptic("success"); toast("Оплата прошла — начисляю кредиты"); setTimeout(reloadMe, 800); setTimeout(reloadMe, 4000); }
-          else if (status === "failed") { haptic("error"); toast("Оплата не прошла"); }
-          else if (status === "cancelled") toast("Оплату отменил");
-          P.paying = false; render();
-        });
-        return;
-      }
-      if (DEMO) { toast("Демо: платёж засчитан, кредиты начислю через секунду"); setTimeout(reloadMe, 1600); }
-      else openLink(r.url);
-    } catch (e) { handleError(e); }
-    finally { if (!(tg && tg.openInvoice) || DEMO) { P.paying = false; render(); } }
   }
   function renderLedger() {
     const P = S.profile;

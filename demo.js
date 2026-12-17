@@ -21,7 +21,6 @@
     ["home", "🏠 Дом и ремонт"], ["auto", "🚗 Авто"], ["tech", "📱 Техника и нейросети"]
   ].map(([slug, title]) => ({slug, title}));
   const PLATFORMS = [{code: "yt", title: "YouTube Shorts"}, {code: "tt", title: "TikTok"}, {code: "ig", title: "Instagram Reels"}, {code: "vk", title: "VK Клипы"}];
-  const PACKS = [{credits: 250, stars: 388}, {credits: 600, stars: 862}, {credits: 1250, stars: 1724}];
   const MAX_RADAR = 30;
   const LIMITS = {clips: 10, total_s: 300, upload_mb: 200};   // как MontageOut.limits у API (§3.3)
 
@@ -62,7 +61,7 @@
     const radarCount = radar.length;
     return Object.assign({}, user, {
       prices: PRICES, radar_count: radarCount, embed_trend: user.is_admin ? !!user.embed_trend : null,
-      presets: PRESETS, platform_choices: PLATFORMS, support: "@reelseex_support", stars_packs: PACKS, stars_days: 30, usdt_packs: []
+      presets: PRESETS, platform_choices: PLATFORMS, support: "@reelseex_support", stars_packs: [], stars_days: 0, usdt_packs: []
     });
   }
 
@@ -309,12 +308,6 @@
   on("GET", /^\/me\/ledger$/, (_, q) => ledger.slice(0, Math.max(1, int(q.get("limit") || 50))));
 
   on("GET", /^\/sounds$/, () => ({source: "instagram", items: [], stale: false}));
-  on("POST", /^\/pay\/usdt\/invoice$/, (_, q, body) => ({id: 1, status: "pending", credits: (body && body.credits) || 100, amount: "3.47", amount_units: 3470000, code: "RX7K2M9P",
-    address: "UQAYxW1a57aeA-ojYgLJrYpIRZU2ouKNDn-fo_3xGdeCt9Rz", network: "TON", asset: "USDT", expires_at: new Date(Date.now() + 3600e3).toISOString(),
-    links: {tonkeeper: "https://app.tonkeeper.com/transfer/demo", ton: "ton://transfer/demo"}}));
-  on("GET", /^\/pay\/usdt\/invoice\/(\d+)$/, ([id]) => ({id: Number(id), status: "pending", credits: 100, amount: "3.47", amount_units: 3470000, code: "RX7K2M9P",
-    address: "UQAYxW1a57aeA-ojYgLJrYpIRZU2ouKNDn-fo_3xGdeCt9Rz", network: "TON", asset: "USDT", expires_at: new Date(Date.now() + 3600e3).toISOString(),
-    links: {tonkeeper: "https://app.tonkeeper.com/transfer/demo", ton: "ton://transfer/demo"}}));
   on("GET", /^\/sounds\/(\d+)\/preview$/, () => ({url: null}));
   on("GET", /^\/sounds\/ranked$/, (_, q) => {
     const mo = montages[int(q.get("mid"))];
@@ -750,15 +743,6 @@
     x.charged = cost;
     runSwap(x);
     return {ok: true, swap: swapOut(x)};
-  });
-
-  on("POST", /^\/pay\/invoice$/, (_, q, b) => {
-    const p = PACKS.find((x) => x.credits === int(b.credits));
-    if (!p) throw err(400, "bad_request", "Нет такого пакета");
-    const nonce = Math.random().toString(36).slice(2, 8);
-    // В демо «оплата» проходит сама через секунду — бот начислил бы кредиты по successful_payment.
-    setTimeout(() => grant(p.credits, "stars", "demo_" + nonce), 1200);
-    return {url: "https://t.me/$demo_invoice_" + p.credits + "_" + nonce};
   });
 
   function route(method, fullPath, body) {
