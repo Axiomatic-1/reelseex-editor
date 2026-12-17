@@ -765,8 +765,10 @@ function trendCard(reel) {
     image.loading = "lazy";
     image.referrerPolicy = "no-referrer";
     image.alt = "Превью Instagram Reel";
-    image.addEventListener("error", () => image.remove(), {once:true});
+    image.addEventListener("error", () => image.replaceWith(node("p", "Превью недоступно", "quiet")), {once:true});
     card.append(image);
+  } else {
+    card.append(node("p", "Превью недоступно", "quiet"));
   }
   const metrics = trendNumbers.format(reel.followers) + " подписчиков" + (reel.near_range ? " · до 3000" : "") +
     " · " + trendNumbers.format(reel.views) + " просмотров · " + reel.published_at.slice(0,10);
