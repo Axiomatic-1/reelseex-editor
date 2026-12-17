@@ -738,3 +738,88 @@ function clearMusicAccount() { musicPanel.reset(); }
     else if(!state.account && !$("login-dialog").open)showLogin();
   }
 })();
+
+
+const trendNumbers = new Intl.NumberFormat("ru-RU");
+const trendLabels = {
+  instagram_label: "AI · отметка Instagram",
+  author_disclosure: "AI · указано автором",
+  hashtags: "Возможно AI · по хештегам"
+};
+const externalTrendLink = (title, href) => {
+  const link = node("a", title);
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+};
+
+function trendCard(reel) {
+  const card = node("article", undefined, "ig-trend");
+  const heading = node("h3");
+  heading.append(externalTrendLink("@" + reel.handle, reel.profile_url));
+  card.append(heading);
+  if (reel.thumbnail_url) {
+    const image = node("img");
+    image.src = reel.thumbnail_url;
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    image.alt = "Превью Instagram Reel";
+    image.addEventListener("error", () => image.remove(), {once:true});
+    card.append(image);
+  }
+  const metrics = trendNumbers.format(reel.followers) + " подписчиков" + (reel.near_range ? " · до 3000" : "") +
+    " · " + trendNumbers.format(reel.views) + " просмотров · " + reel.published_at.slice(0,10);
+  card.append(node("p", metrics),
+    node("p", reel.reason + " · проверено " + reel.checked_at.slice(0,10), "quiet"));
+  if (trendLabels[reel.ai_signal]) card.append(node("p", trendLabels[reel.ai_signal], "quiet"));
+  card.append(externalTrendLink("Открыть Reel", reel.url));
+  if (reel.audio) {
+    const {kind, title, artist, url, handle} = reel.audio;
+    const audioTitle = kind === "original"
+      ? "Original audio" + (title && title.toLowerCase() !== "original audio" ? " · " + title : "")
+      : title || "Название недоступно";
+    const audioArtist = artist || (kind === "original" ? "@" + handle : "Автор недоступен");
+    const sound = node("p");
+    sound.append(externalTrendLink(audioTitle + " · " + audioArtist, url));
+    card.append(sound);
+  }
+  const create = node("a", "Создать свой ролик", "button outline");
+  create.href = "#composer";
+  card.append(create);
+  return card;
+}
+
+async function loadInstagramTrends(topic = "ai") {
+  const filters = [...$("ig-trends-filters").querySelectorAll("[data-topic]")];
+  const status = $("ig-trends-status");
+  const list = $("ig-trends-list");
+  for (const filter of filters) {
+    filter.disabled = true;
+    filter.setAttribute("aria-pressed", String(filter.dataset.topic === topic));
+  }
+  status.textContent = "Загружаем подборку…";
+  list.replaceChildren();
+  try {
+    const data = await api("instagram-trends?topic=" + topic);
+    if (data.source !== "instagram") throw new Error();
+    const updated = data.refresh?.updated_at;
+    const notes = [];
+    if (updated) notes.push("Подборка от " + updated.slice(0,10) + ".");
+    if (["error", "overdue"].includes(data.refresh?.state)) notes.push("Ежедневное обновление задерживается.");
+    if (!data.items.length) notes.push("Пока нет свежих Reels с проверенными метриками и звуком.");
+    if (data.items.length) notes.push("Звук открывается в Instagram. Доступность зависит от аккаунта.");
+    status.textContent = notes.join(" ");
+    list.append(...data.items.map(trendCard));
+  } catch {
+    status.textContent = "Подборка временно недоступна.";
+  } finally {
+    for (const filter of filters) filter.disabled = false;
+  }
+}
+
+$("ig-trends-filters").addEventListener("click", event => {
+  const topic = event.target.dataset.topic;
+  if (topic) void loadInstagramTrends(topic);
+});
+void loadInstagramTrends();

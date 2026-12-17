@@ -1819,13 +1819,38 @@
     return null;
   }
 
+  const AI_LABELS = {
+    instagram_label: "AI · отметка Instagram",
+    author_disclosure: "AI · указано автором",
+    hashtags: "Возможно AI · по хештегам"
+  };
+
+  function discoveryFilter(tab, state, path) {
+    return h("div", {class: "acts", "aria-label": "Тематика подборки"}, [
+      ...[["ai", "AI-видео"], ["all", "Все темы"]].map(([topic, title]) => {
+        const selected = (state.topic || "ai") === topic;
+        return h("button", {class: "act" + (selected ? " primary" : ""), "aria-pressed": String(selected),
+          disabled: state.loading, onclick: () => { if (!selected) { state.topic = topic; loadDiscovery(tab, state, path); } }}, [title]);
+      })
+    ]);
+  }
+
+  function discoveryRefresh(state) {
+    const refresh = state.refresh;
+    if (!refresh) return null;
+    const updated = refresh.updated_at ? "Подборка от " + refresh.updated_at.slice(0, 10) + ". " : "";
+    const delayed = ["error", "overdue"].includes(refresh.state) ? "Ежедневное обновление задерживается." : "";
+    return updated || delayed ? h("p", {class: "hint"}, [updated + delayed]) : null;
+  }
+
   async function loadDiscovery(tab, state, path, repaint = true) {
     if (state.loading) return;
     state.loading = true; state.error = null; state.items = [];
     // При входе во вкладку экран уже строится. Повторный render добавил бы вторую форму.
     if (repaint && S.tab === tab && !S.card) render();
     try {
-      const result = await api(path);
+      const result = await api(path + "?topic=" + (state.topic || "ai"));
+      state.refresh = result.refresh;
       state.items = result.source === "instagram" ? result.items || [] : [];
       state.stale = !!result.stale; state.unavailable = !!result.unavailable; state.loaded = true;
     } catch (e) { if (e.status === 401) showAuth(); state.error = e; }
@@ -1853,6 +1878,9 @@
       h("button", {class: "act primary", onclick: () => openCard({type:"audio"})}, ["Музыка, озвучка и перевод"]),
     ]));
     const status = discoveryState("sounds", Z, "/sounds", "Подтверждённых звуков пока нет");
+    root.appendChild(discoveryFilter("sounds", Z, "/sounds"));
+    const refresh = discoveryRefresh(Z);
+    if (refresh) root.appendChild(refresh);
     if (status) { root.appendChild(status); return root; }
     root.appendChild(h("p", {class: "hint"}, ["Слушай в Instagram. Доступность зависит от аккаунта. Звук в экспорт не добавляется."]));
     for (const audio of Z.items) root.appendChild(section(null, [renderIgAudio(audio)]));
@@ -1862,7 +1890,9 @@
 
   function renderIgAudio(audio) {
     if (!audio) return h("p", {class: "hint"}, ["Аудио не подтверждено"]);
-    const title = audio.kind === "original" ? "Original audio" : audio.title || "Название недоступно";
+    const title = audio.kind === "original"
+      ? "Original audio" + (audio.title && audio.title.toLowerCase() !== "original audio" ? " · " + audio.title : "")
+      : audio.title || "Название недоступно";
     const artist = audio.artist || (audio.kind === "original" ? "@" + audio.handle : "Автор недоступен");
     return h("div", null, [
       h("p", {class: "hint"}, [title + " · " + artist]),
@@ -1884,6 +1914,9 @@
     const root = h("div", null, [h("h1", null, ["Топ-5 Instagram Reels"])]);
     root.appendChild(renderLinkForm(T, "Ссылка на свой референс", "Разобрать", submitLink));
     const status = discoveryState("trends", T, "/trends", "Свежих проверенных Reels пока нет");
+    root.appendChild(discoveryFilter("trends", T, "/trends"));
+    const refresh = discoveryRefresh(T);
+    if (refresh) root.appendChild(refresh);
     if (status) { root.appendChild(status); return root; }
     for (const reel of T.items) {
       root.appendChild(section(null, [
@@ -1895,6 +1928,7 @@
         h("p", {class: "hint"}, [num(reel.followers) + " подписчиков" + (reel.near_range ? " · близкий диапазон" : "") +
           " · " + num(reel.views) + " просмотров · " + reel.published_at.slice(0, 10)]),
         h("p", {class: "hint"}, [reel.reason + " · проверено " + reel.checked_at.slice(0, 10)]),
+        AI_LABELS[reel.ai_signal] ? h("p", {class: "hint"}, [AI_LABELS[reel.ai_signal]]) : null,
         h("div", {class: "acts"}, [
           h("button", {class: "act link", onclick: () => openLink(reel.url)}, ["Открыть Reel"]),
           h("button", {class: "act primary", disabled: T.linkBusy, onclick: () => submitLink(reel.url)}, ["Взять за референс"])

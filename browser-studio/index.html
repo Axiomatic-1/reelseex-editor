@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
-  <link rel="stylesheet" href="/web-studio/static/studio.css?v=rx11">
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=ree25daily">
   <script src="/web-studio/music/panel.js?v=rx11" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
-  <script src="/web-studio/static/studio.js?v=no-stars" defer></script>
+  <script src="/web-studio/static/studio.js?v=ree25daily" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
@@ -21,6 +21,7 @@
       <p id="availability" class="notice" hidden>Для фото и видео на сайте доступен расчёт. Видео Happy Wan можно запустить в боте. Для звука есть отдельная форма ниже.</p></div>
       <div class="intro-actions">
         <a href="#composer" class="button primary">Новый проект <span aria-hidden="true">↗</span></a>
+        <a href="#instagram-trends" class="button outline">Тренды Instagram</a>
         <a href="#own-media-tools" class="button outline" id="own-media-link" hidden>Обработать свои файлы</a>
       </div>
     </section>
@@ -73,6 +74,15 @@
         </form>
       </section>
     </div>
+    <section id="instagram-trends" class="panel ig-trends" aria-labelledby="ig-trends-title">
+      <h2 id="ig-trends-title">Топ-5 Instagram Reels</h2>
+      <div class="filters" id="ig-trends-filters" aria-label="Тематика подборки">
+        <button type="button" data-topic="ai" aria-pressed="true">AI-видео</button>
+        <button type="button" data-topic="all" aria-pressed="false">Все темы</button>
+      </div>
+      <p class="quiet" id="ig-trends-status" role="status">Загружаем подборку…</p>
+      <div class="ig-trends-grid" id="ig-trends-list"></div>
+    </section>
     <p><a class="button outline" href="/web-studio/replace/">Замена героя на видео</a></p>
     <div id="own-media-tools" hidden></div>
     <section id="music" class="panel music-panel" aria-labelledby="music-title">
