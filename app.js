@@ -1809,8 +1809,15 @@
   }
 
 
+  const DISCOVERY_REFRESH_MS = 15 * 60 * 1000;
+
   function discoveryState(tab, state, path, empty) {
-    if (!state.loaded && !state.loading && !state.error) loadDiscovery(tab, state, path, false);
+    const age = Date.now() - (state.requestedAt || 0);
+    if (!state.loading && ((!state.loaded && !state.error) || age >= DISCOVERY_REFRESH_MS)) {
+      loadDiscovery(tab, state, path, false);
+    } else if (!state.loading && !DEMO) {
+      setPoll("discovery", () => loadDiscovery(tab, state, path), DISCOVERY_REFRESH_MS - age);
+    }
     if (state.error) return errorBox(state.error, () => loadDiscovery(tab, state, path));
     if (state.loading) return skeleton(3);
     if (!state.items.length) return stateBox(icon(tab), empty,
@@ -1820,9 +1827,9 @@
   }
 
   const AI_LABELS = {
-    instagram_label: "AI · отметка Instagram",
-    author_disclosure: "AI · указано автором",
-    hashtags: "Возможно AI · по хештегам"
+    instagram_label: "AI по отметке Instagram",
+    author_disclosure: "AI по описанию автора",
+    hashtags: "Возможно AI, по хештегам автора"
   };
 
   function discoveryFilter(tab, state, path) {
@@ -1845,12 +1852,12 @@
 
   async function loadDiscovery(tab, state, path, repaint = true) {
     if (state.loading) return;
-    state.loading = true; state.error = null; state.items = [];
+    state.loading = true; state.error = null; state.items = []; state.requestedAt = Date.now();
     // При входе во вкладку экран уже строится. Повторный render добавил бы вторую форму.
     if (repaint && S.tab === tab && !S.card) render();
     try {
       const result = await api(path + "?topic=" + (state.topic || "ai"));
-      state.refresh = result.refresh;
+      state.refresh = result.refresh; state.edition = result.edition;
       state.items = result.source === "instagram" ? result.items || [] : [];
       state.stale = !!result.stale; state.unavailable = !!result.unavailable; state.loaded = true;
     } catch (e) { if (e.status === 401) showAuth(); state.error = e; }
@@ -1911,23 +1918,28 @@
   // ---------- Тренды ----------
   function renderTrendsTab() {
     const T = S.trends;
-    const root = h("div", null, [h("h1", null, ["Топ-5 Instagram Reels"])]);
-    root.appendChild(renderLinkForm(T, "Ссылка на свой референс", "Разобрать", submitLink));
+    const root = h("div", {class: "trends-edition"}, [h("h1", null, ["Тренды Instagram"])]);
+    const ownReference = renderLinkForm(T, "Ссылка на свой референс", "Разобрать", submitLink);
     const status = discoveryState("trends", T, "/trends", "Свежих проверенных Reels пока нет");
     root.appendChild(discoveryFilter("trends", T, "/trends"));
     const refresh = discoveryRefresh(T);
     if (refresh) root.appendChild(refresh);
-    if (status) { root.appendChild(status); return root; }
+    if (T.edition?.url && API) {
+      root.appendChild(h("button", {class: "lnk edition-link", onclick: () =>
+        openLink(API + T.edition.url + "?topic=" + (T.topic || "ai"))}, ["Открыть выпуск на сайте"]));
+    }
+    if (status) { root.appendChild(status); root.appendChild(ownReference); return root; }
     for (const reel of T.items) {
-      root.appendChild(section(null, [
+      root.appendChild(h("article", {class: "sec edition-reel"}, [
         reel.thumbnail_url ? h("img", {class: "ig-trend-thumb", loading: "lazy", referrerpolicy: "no-referrer",
           src: reel.thumbnail_url, alt: "Превью Reel", onerror: (event) => {
             event.currentTarget.replaceWith(h("p", {class: "hint"}, ["Превью недоступно"]));
           }}) : h("p", {class: "hint"}, ["Превью недоступно"]),
-        h("button", {class: "lnk", onclick: () => openLink(reel.profile_url)}, ["@" + reel.handle]),
-        h("p", {class: "hint"}, [num(reel.followers) + " подписчиков" + (reel.near_range ? " · близкий диапазон" : "") +
-          " · " + num(reel.views) + " просмотров · " + reel.published_at.slice(0, 10)]),
-        h("p", {class: "hint"}, [reel.reason + " · проверено " + reel.checked_at.slice(0, 10)]),
+        h("button", {class: "lnk edition-author", onclick: () => openLink(reel.profile_url)}, ["@" + reel.handle]),
+        h("p", {class: "edition-views"}, [h("strong", null, [num(reel.views)]), " просмотров"]),
+        h("p", {class: "hint"}, [num(reel.followers) + " подписчиков" + (reel.near_range ? " (до 3000)" : "")]),
+        h("p", {class: "hint"}, ["Опубликовано " + reel.published_at.slice(0, 10)]),
+        h("p", {class: "hint"}, [reel.reason.replace(" · ", ". ") + ". Проверено " + reel.checked_at.slice(0, 10)]),
         AI_LABELS[reel.ai_signal] ? h("p", {class: "hint"}, [AI_LABELS[reel.ai_signal]]) : null,
         h("div", {class: "acts"}, [
           h("button", {class: "act link", onclick: () => openLink(reel.url)}, ["Открыть Reel"]),
@@ -1937,6 +1949,7 @@
       ]));
     }
     if (T.stale || T.unavailable) root.appendChild(h("p", {class: "hint"}, ["Примеры с устаревшими или недоступными метриками скрыты."]));
+    root.appendChild(ownReference);
     return root;
   }
   function renderLinkForm(st, placeholder, label, submit, hint) {

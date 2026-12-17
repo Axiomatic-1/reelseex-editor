@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
-  <link rel="stylesheet" href="/web-studio/static/studio.css?v=prompt1">
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=ree25edition1">
   <script src="/web-studio/music/panel.js?v=rx11" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
-  <script src="/web-studio/static/studio.js?v=ree25daily-2" defer></script>
+  <script src="/web-studio/static/studio.js?v=ree25edition1" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
-    <nav aria-label="Разделы"><a href="#gallery">Галерея</a><a href="#composer">Студия</a><a class="prompt-tab" href="/web-studio/prompts/rock-lee-baki/">Промпт</a><a href="#catalog">Цены</a><a href="#music">Звук</a><a href="/web-studio/replace/">Замена героя</a></nav>
+    <nav aria-label="Разделы"><a href="#gallery">Галерея</a><a href="#composer">Студия</a><a class="prompt-tab" href="/web-studio/prompts/rock-lee-baki/">Промпт</a><a class="trends-tab" href="/web-studio/trends/">Тренды</a><a href="#catalog">Цены</a><a href="#music">Звук</a><a href="/web-studio/replace/">Замена героя</a></nav>
     <button id="account-button" class="outline" type="button">Войти</button></header>
   <main>
     <section class="intro">
@@ -21,7 +21,7 @@
       <p id="availability" class="notice" hidden>Для фото и видео на сайте доступен расчёт. Видео Happy Wan можно запустить в боте. Для звука есть отдельная форма ниже.</p></div>
       <div class="intro-actions">
         <a href="#composer" class="button primary">Новый проект <span aria-hidden="true">↗</span></a>
-        <a href="#instagram-trends" class="button outline">Тренды Instagram</a>
+        <a href="/web-studio/trends/" class="button outline">Выпуск трендов</a>
         <a href="#own-media-tools" class="button outline" id="own-media-link" hidden>Обработать свои файлы</a>
       </div>
     </section>
@@ -75,7 +75,10 @@
       </section>
     </div>
     <section id="instagram-trends" class="panel ig-trends" aria-labelledby="ig-trends-title">
-      <h2 id="ig-trends-title">Топ-5 Instagram Reels</h2>
+      <div class="ig-trends-heading">
+        <h2 id="ig-trends-title">Тренды Instagram</h2>
+        <a id="ig-edition-link" href="/web-studio/trends/">Открыть выпуск</a>
+      </div>
       <div class="filters" id="ig-trends-filters" aria-label="Тематика подборки">
         <button type="button" data-topic="ai" aria-pressed="true">AI-видео</button>
         <button type="button" data-topic="all" aria-pressed="false">Все темы</button>

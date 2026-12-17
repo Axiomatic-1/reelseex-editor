@@ -806,6 +806,7 @@ async function loadInstagramTrends(topic = "ai") {
     const data = await api("instagram-trends?topic=" + topic);
     if (data.source !== "instagram") throw new Error();
     const updated = data.refresh?.updated_at;
+    $("ig-edition-link").href = (data.edition?.url || "/web-studio/trends/") + "?topic=" + topic;
     const notes = [];
     if (updated) notes.push("Подборка от " + updated.slice(0,10) + ".");
     if (["error", "overdue"].includes(data.refresh?.state)) notes.push("Ежедневное обновление задерживается.");

@@ -99,7 +99,7 @@ footer {gap:12px;flex-wrap:wrap}
 @media(max-width:850px) {.workspace {grid-template-columns:minmax(0,1fr)}.composer {position:static}.intro {align-items:start;flex-direction:column}}
 @media(max-width:650px) {
   .topbar {min-height:62px;height:auto;gap:8px;flex-wrap:wrap;padding-block:6px}
-  .topbar nav a:not(.prompt-tab):not([href="#catalog"]):not([href="#music"]) {display:none}
+  .topbar nav a:not(.prompt-tab):not(.trends-tab):not([href="#catalog"]):not([href="#music"]) {display:none}
   .topbar nav {margin-left:auto}
 }
 @media(max-width:460px) {
@@ -151,3 +151,6 @@ footer {gap:12px;flex-wrap:wrap}
   .topbar:has(.prompt-tab) {height:auto;flex-wrap:wrap;gap:0 12px;padding-block:10px 0}
   .topbar nav:has(.prompt-tab) {order:3;flex:0 0 100%;justify-content:space-between}
 }
+
+.ig-trends-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem 1.5rem; margin-block-end:.8rem; }
+.ig-trends-heading a { color:var(--lime); min-height:44px; display:inline-flex; align-items:center; text-decoration:underline; text-underline-offset:.2em; }
