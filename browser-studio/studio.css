@@ -99,7 +99,7 @@ footer {gap:12px;flex-wrap:wrap}
 @media(max-width:850px) {.workspace {grid-template-columns:minmax(0,1fr)}.composer {position:static}.intro {align-items:start;flex-direction:column}}
 @media(max-width:650px) {
   .topbar {min-height:62px;height:auto;gap:8px;flex-wrap:wrap;padding-block:6px}
-  .topbar nav a:not([href="#catalog"]):not([href="#music"]) {display:none}
+  .topbar nav a:not(.prompt-tab):not([href="#catalog"]):not([href="#music"]) {display:none}
   .topbar nav {margin-left:auto}
 }
 @media(max-width:460px) {
@@ -145,3 +145,9 @@ footer {gap:12px;flex-wrap:wrap}
 .ig-trend { border:1px solid var(--line); border-radius:.9rem; padding:1rem; min-width:0; overflow-wrap:anywhere; }
 .ig-trend h3 { margin:0 0 .75rem; }
 .ig-trend img { display:block; width:100%; max-height:15rem; object-fit:cover; border-radius:.65rem; }
+
+.topbar .prompt-tab {color:var(--lime);font-weight:650}
+@media (max-width:900px) {
+  .topbar:has(.prompt-tab) {height:auto;flex-wrap:wrap;gap:0 12px;padding-block:10px 0}
+  .topbar nav:has(.prompt-tab) {order:3;flex:0 0 100%;justify-content:space-between}
+}
