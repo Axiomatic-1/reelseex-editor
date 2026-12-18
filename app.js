@@ -1668,8 +1668,8 @@
       setPoll("swap", () => pollSwap(sw.id), 4000);
     } else if (sw.status === "done") {
       const r = sw.result || {};
-      box.appendChild(stateBox("✅", "Готово", DEMO ? "Тестовая замена завершена. Файл в чат не отправляется." : "Ролик" + (r.who ? " с героем «" + r.who + "»" : "") + (r.duration ? " (" + mmss(r.duration) + ")" : "") + " отправил в чат с ботом.",
-        [DEMO ? null : h("button", {class: "act primary", onclick: () => openBot()}, ["Открыть чат"]), h("button", {class: "act", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
+      box.appendChild(stateBox("✅", "Готово", DEMO ? "Тестовая замена завершена. Файл в чат не отправляется." : "Ролик" + (r.who ? " с героем «" + r.who + "»" : "") + (r.duration ? " (" + mmss(r.duration) + ")" : "") + (r.delivery === "history" ? " готов в истории замен Студии." : " отправил в чат с ботом."),
+        [DEMO ? null : (r.history_url ? h("button", {class: "act primary", onclick: () => openLink(r.history_url)}, ["Скачать оригинал"]) : h("button", {class: "act primary", onclick: () => openBot()}, ["Открыть чат"])), h("button", {class: "act", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
       const redo = renderSwapRedo(sw);
       if (redo) box.appendChild(redo);
     } else if (sw.status === "error") {
@@ -1692,7 +1692,7 @@
       setPoll("swap", () => pollSwap(sw.id), 4000);
     } else {
       if (rd && rd.status === "error") kids.push(h("p", {class: "warn"}, [rd.error || "Не получилось переделать отрезок. Кредиты вернул."]));
-      if (rd && rd.status === "done") kids.push(h("p", {class: "hint"}, ["Отрезок " + (rd.chunk + 1) + " переделан — новый ролик в чате."]));
+      if (rd && rd.status === "done") kids.push(h("p", {class: "hint"}, ["Отрезок " + (rd.chunk + 1) + " переделан — " + (sw.result?.delivery === "history" ? "оригинал в истории Студии." : "новый ролик в чате.")]));
       if (chunks.length) {
         kids.push(h("p", {class: "hint", style: "margin:0 0 10px"}, ["Не понравился один момент? Переделаю только этот отрезок: остальной ролик и звук останутся как есть. При неудаче верну кредиты на замену."]));
         kids.push(h("div", {class: "chips"}, chunks.map((c) => h("button", {class: "act", disabled: S.swap.busy || !sw.can.redo, onclick: () => swapRedo(sw, c)}, [mmss(c.start) + "–" + mmss(c.end) + " · " + c.cost + " кр."]))));

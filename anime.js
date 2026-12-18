@@ -77,7 +77,9 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
     history.replaceChildren();
     if (orders.length) {
       history.append(h("h2", null, ["Мои ролики"]), ...orders.map((order) => h("p", {class: "anime-note"},
-        ["#" + order.id + " · " + order.seconds + " с · " + (order.error || labels[order.status] || order.status)])));
+        ["#" + order.id + " · " + order.seconds + " с · " + (order.error ||
+          (order.delivery === "history" ? "Оригинал готов в истории Студии" : labels[order.status] || order.status)),
+          order.history_url ? h("a", {href:order.history_url, target:"_blank", rel:"noopener noreferrer"}, [" Скачать"]) : ""])));
     }
   }
 

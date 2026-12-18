@@ -86,7 +86,9 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
       draft.order = await api("/mini-studio/generations/" + draft.order.id);
       if (closed) return;
       const order = draft.order;
-      info.textContent = "Заказ №" + order.id + " · " + (order.error || phases[order.status]);
+      info.textContent = "Заказ №" + order.id + " · " + (order.error ||
+        (order.delivery === "history" ? "Оригинал готов в истории Студии" : phases[order.status]));
+      if (order.history_url) info.append(" · ", h("a", {href: order.history_url, target: "_blank", rel: "noopener noreferrer"}, ["Скачать"]));
       paint();
       if (["queued", "running"].includes(order.status)) timer = setTimeout(refreshOrder, 5000);
     } catch (error) {
