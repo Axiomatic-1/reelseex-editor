@@ -174,7 +174,15 @@ $("replacement").onsubmit=event=>{
       "Резерв до "+option.prices["5"]+" кр. за 5 с · до "+option.prices["10"]+" кр. за 10 с." :
       "Стоимость появится в черновике перед запуском.";
   }).catch(()=>{});
-  try {account=await call("/web-studio/account"); await refresh();}
+  try {
+    account=await call("/web-studio/account");
+    $("balance-link").textContent=(account.total_credits ?? account.credits)+" кр. · Кабинет";
+    let embedded=Boolean(window.Telegram?.WebApp?.initData || window.TelegramWebviewProxy ||
+      typeof window.external?.notify==="function" || /(?:^|[#&?])tgWebApp(?:Data|Platform|Version)=/.test(location.hash+location.search));
+    try {embedded ||= sessionStorage.getItem("reelseex-telegram-mini-app")==="1";} catch {}
+    $("balance-topup").hidden=embedded;
+    await refresh();
+  }
   catch(error) {
     message(error.status===401?"Войди тем же Telegram, которым пользуешься в боте.":error.message);
     $("login").hidden=false;

@@ -1,5 +1,5 @@
 /* Shared own-media checkout for the browser Studio and Telegram Mini App. */
-window.openMotionTools = ({catalog, request, download, canOrder, onPaid, checkoutEnabled = true}) => {
+window.openMotionTools = ({catalog, initialTool, request, download, canOrder, onPaid, checkoutEnabled = true}) => {
   function node(tag, label, cls) {
     const element = document.createElement(tag);
     if (label) element.textContent = label;
@@ -22,6 +22,7 @@ window.openMotionTools = ({catalog, request, download, canOrder, onPaid, checkou
   for (const tool of catalog) {
     const option = node("option", tool.name);
     option.value = tool.id;
+    option.selected = tool.id === initialTool;
     toolSelect.append(option);
   }
   const toolLabel = node("label", "Инструмент ");

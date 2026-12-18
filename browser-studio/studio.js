@@ -31,11 +31,14 @@ async function api(path, options={}) {
   if (!reply.ok) {
     const data=await reply.json().catch(()=>({}));
     if (reply.status===401 && state.account) {state.account=null;state.pending=null;renderAccount();clearMusicAccount();showLogin();}
+    if(reply.status===402 && !telegramMiniApp && state.account?.telegram && !path.startsWith("payments/"))
+      requestTopup();
     throw Object.assign(new Error(data.message || "Не удалось выполнить запрос."),{status:reply.status});
   }
   return reply.json();
 }
 
+let wantsTopup=false;
 function showLogin() {
   if($("topup-dialog").open)$("topup-dialog").close();
   const labels={telegram:"Telegram",google:"Google"};
@@ -59,7 +62,7 @@ async function auth(provider, intent, returnToComposer=false) {
     storeSelection();
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({
-        prompt:$("prompt").value, expires:Date.now()+15*60*1000,
+        topup:wantsTopup, prompt:$("prompt").value, expires:Date.now()+15*60*1000,
         profile:!returnToComposer && (intent==="link" || location.hash==="#profile"), hadFiles:Boolean($("refs").files.length)
       }));
     } catch {}
@@ -464,7 +467,10 @@ function renderMotionTools() {
 function renderAccount() {
   renderMotionTools();
   const area=$("profile-data");
-  $("account-button").textContent=state.account ? "Кабинет" : "Войти";
+  const user=state.account;
+  $("account-button").textContent=user ? money(user.total_credits ?? user.credits)+" · Кабинет" : "Войти";
+  $("quick-topup").hidden=telegramMiniApp;
+  $("quick-topup").disabled=state.busy;
   renderReferences();updateCheckout();updateEstimate();
   if(!state.account) {
     area.replaceChildren(node("p","История и баланс доступны после входа."),button("Войти или зарегистрироваться",showLogin));
@@ -473,15 +479,20 @@ function renderAccount() {
   const u=state.account;
   area.replaceChildren(node("p",u.name || "Пользователь"),node("p","Баланс "+money(u.total_credits ?? u.credits)),
     node("p","Доступно для генерации "+money(u.credits),"quiet"));
-  if(!u.telegram)area.append(node("p","Привяжи тот же Telegram, которым пользуешься в боте. В кабинет подтянутся его баланс и история студии."));
+  if(!u.telegram)area.append(node("p",state.auth.telegram ?
+    "Для пополнения привяжи Telegram из бота. Баланс и история будут общими." :
+    "Для пополнения нужен связанный Telegram. Привязка сейчас недоступна."));
   if(u.linked.includes("google"))area.append(node("p","Google подключён.","quiet"));
   for(const pack of u.packages || [])area.append(node("p",(pack.kind==="generation" ? pack.remaining+" ролик" : money(pack.remaining))+
     " · до "+localDate.format(new Date(pack.expires_at)),"quiet"));
   if(u.telegram)area.append(node("p","Telegram подключён.","quiet"));
-  if(u.telegram && !telegramMiniApp)area.append(button(u.packages?.length?"Продлить пакет вручную":state.monthlyPlans.length?"Купить или продлить пакет":"Пополнить баланс",()=>openTopup()));
+  if(u.telegram && !telegramMiniApp)area.insertBefore(button("Пополнить баланс",requestTopup,"button primary"),area.children[3]);
   for(const [provider,label] of [["telegram","Telegram"],["google","Google"]]) {
     if(!u.linked.includes(provider) && (provider!=="telegram" || !u.telegram)) {
-      if(state.auth[provider])area.append(button("Привязать "+label,()=>auth(provider,"link")));
+      if(state.auth[provider]){
+        const link=button("Привязать "+label,()=>auth(provider,"link"));
+        link.id="link-"+provider;area.append(link);
+      }
       else area.append(node("p","Привязка "+label+" пока недоступна на этом стенде.","quiet"));
     }
   }
@@ -489,7 +500,7 @@ function renderAccount() {
     try {await api("auth/logout",{method:"POST"});state.account=null;state.pending=null;clearMusicAccount();takeAuthDraft();project("");$("prompt").value="";$("refs").value="";renderAccount();}
     catch(e){project(e.message);}
   }));
-  const history=node("div");
+  const history=node("div");history.id="studio-history";
   history.setAttribute("role","status");
   const refresh=button("Обновить баланс и историю",async()=>{
     refresh.disabled=true;
@@ -540,6 +551,7 @@ async function submitProject(event) {
   $("confirm-dialog").returnValue="cancel";
   const workspace=document.querySelector(".workspace");
   workspace.inert=true;
+  $("quick-topup").disabled=$("all-sections").disabled=true;
   $("account-button").disabled=true;
   $("profile").inert=true;
   $("submit").disabled=true;updateCheckout();renderReferences();project("");
@@ -575,6 +587,7 @@ async function submitProject(event) {
       const renderConfirmation=()=>{
         const usingPass=canUsePass && pass.checked;
         canSubmit=allowed && (usingPass || account.credits>=quote.price);
+        $("confirm-bot").hidden=!canSubmit;
         $("confirm-title").textContent=canSubmit ? "Подтвердить заказ" : "Стоимость проекта";
         $("confirm-price").textContent=usingPass ? "1 ролик из пакета" : money(quote.price);
         $("confirm-info").textContent="Доступно для генерации "+money(account.credits)+". "+
@@ -584,8 +597,9 @@ async function submitProject(event) {
             usingPass ? "При запуске используем один ролик из пакета." :
             !canSubmit && canUsePass ? "Можно использовать пакет на один ролик." :
             !canSubmit ? "Для запуска не хватает "+money(quote.price-account.credits)+
-            (telegramMiniApp ? " Покупки в Telegram отключены." : " Пополни баланс в кабинете.") :
+            (telegramMiniApp ? " Покупки в Telegram отключены." : " Заказ не запущен.") :
             "Кредиты спишутся при запуске.");
+        $("confirm-profile").textContent=telegramMiniApp?"Баланс":"Пополнить баланс";
         $("confirm-profile").hidden=!allowed || canSubmit || canUsePass;
         $("confirm-submit").hidden=$("confirm-submit").disabled=!canSubmit;
         $("confirm-submit").textContent=usingPass ? "Создать по пакету" : "Создать за "+money(quote.price);
@@ -598,7 +612,7 @@ async function submitProject(event) {
       if(!canSubmit || !confirmed){
         project("Стоимость "+money(quote.price)+" Заказ не запускался.");
         if(dialog.returnValue==="link" && needsLink && state.auth.telegram)await auth("telegram","link",true);
-        if(dialog.returnValue==="profile")$("profile").scrollIntoView();
+        if(dialog.returnValue==="profile")requestTopup();
         return;
       }
       state.pending={...spec,price:quote.price,quote_id:quote.quote_id,client_id:crypto.randomUUID()};
@@ -618,6 +632,7 @@ async function submitProject(event) {
     project(e.message+(state.pending?" Повтори отправку тем же действием.":""));
   } finally {
     state.busy=false;workspace.inert=false;
+    $("quick-topup").disabled=$("all-sections").disabled=false;
     $("account-button").disabled=false;
     $("profile").inert=false;
     $("submit").disabled=false;updateCheckout();renderReferences();
@@ -628,6 +643,52 @@ async function submitProject(event) {
   }
 }
 
+function requestTopup(){
+  if(telegramMiniApp)return $("profile").scrollIntoView();
+  if(!state.account){wantsTopup=true;showLogin();return;}
+  if(!state.account.telegram){
+    $("profile").scrollIntoView();
+    $("link-telegram")?.focus({preventScroll:true});
+    return;
+  }
+  return openTopup();
+}
+$("quick-topup").onclick=requestTopup;
+$("login-dialog").addEventListener("close",()=>{wantsTopup=false;});
+$("all-sections").onclick=()=>{
+  const dialog=$("sections"), list=$("section-list");
+  list.replaceChildren();
+  const add=(name,action)=>list.append(button(name,()=>{dialog.close();action();}));
+  const jump=(name,id)=>add(name,()=>$(id).scrollIntoView());
+  const choices=(select,target)=>{
+    if(!select || select.closest("[hidden]"))return;
+    for(const option of select.options)if(option.value && !option.disabled)add(option.textContent,()=>{
+      if(select.value!==option.value){select.value=option.value;select.dispatchEvent(new Event("change"));}
+      $(target).scrollIntoView();
+    });
+  };
+  jump("Профиль и баланс","profile");
+  if(state.account)jump("Мои заказы","studio-history");
+  jump("Модели и цены","catalog");
+  jump("Галерея стилей","gallery");
+  for(const [kind,label] of [["video","Создать видео"],["image","Создать фото"]]){
+    const matches=m=>m.available && m.modes.some(mode=>mode.output===kind);
+    const model=state.models.find(matches);
+    if(model)add(label,()=>{
+      if(!currentModel() || !matches(currentModel())){$("model").value=model.id;$("model").onchange();}
+      $("composer").scrollIntoView();
+    });
+  }
+  for(const [label,url] of [["Замена героя","replace/"],["Промпт","prompts/rock-lee-baki/"],["Тренды","trends/"]])
+    add(label,()=>location.assign(root+url));
+  choices($("music-model"),"music");
+  if(!$("own-media-tools").hidden && !$("own-media-tools").querySelector("select"))
+    jump("Обработать свои файлы","own-media-tools");
+  choices($("own-media-tools").querySelector("select"),"own-media-tools");
+  add("Помощь",()=>$("help-dialog").showModal());
+  add("Условия пакетов",()=>location.assign(root+"package-terms"));
+  dialog.showModal();
+};
 $("account-button").onclick=()=>state.account?$("profile").scrollIntoView():showLogin();
 $("profile-login").onclick=showLogin;
 $("telegram-login").onclick=()=>auth("telegram","login");
@@ -726,6 +787,10 @@ function clearMusicAccount() { musicPanel.reset(); }
   if(outcome){
     const draft=takeAuthDraft();
     if(draft)$("prompt").value=draft.prompt;
+    if(outcome==="ok" && draft?.topup && state.account && !telegramMiniApp){
+      draft.profile=true;
+      requestTopup();
+    }
     const target=draft?.profile ? "profile" : "composer";
     history.replaceState(null,"",location.pathname+"#"+target);
     requestAnimationFrame(()=>$(target).scrollIntoView());

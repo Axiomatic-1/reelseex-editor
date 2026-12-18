@@ -154,3 +154,25 @@ footer {gap:12px;flex-wrap:wrap}
 
 .ig-trends-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem 1.5rem; margin-block-end:.8rem; }
 .ig-trends-heading a { color:var(--lime); min-height:44px; display:inline-flex; align-items:center; text-decoration:underline; text-underline-offset:.2em; }
+
+.topbar {position:sticky;top:0;z-index:10;background:var(--back);height:auto;padding-block:10px;flex-wrap:wrap}
+.wallet {display:flex;align-items:center;gap:8px;margin-left:auto}
+.topbar button,#section-list button {min-height:44px}
+#sections form {float:right}
+#sections h2 {font-size:1.35rem;margin:10px 0 20px}
+#section-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px;clear:both}
+#section-list button {text-align:left;border-radius:12px}
+#section-list button:hover {border-color:var(--lime)}
+html {scroll-padding-top:88px}
+@media(max-width:720px){
+  html {scroll-padding-top:124px}
+  .topbar {padding:6px 12px;gap:6px;justify-content:space-between}
+  .topbar button {font-size:14px;padding:8px 10px}
+  .wallet {width:100%;gap:6px}
+  .wallet button {flex:1;line-height:1.15;overflow-wrap:anywhere}
+  .wallet #quick-topup {flex:1.25}
+}
+@media(max-height:460px){.topbar {position:static}html {scroll-padding-top:8px}}
+
+@media(max-width:1180px){.topbar .shortcuts{display:none}}
+@media(max-width:720px){.wallet a.button{flex:1;padding:8px;font-size:14px;line-height:1.15;text-align:center}}

@@ -458,6 +458,9 @@
     const q = new URLSearchParams(location.search);
     p = String(p || q.get("screen") || q.get("tgWebAppStartParam") || "").trim();
     if (!p) return null;
+    if (p === "promo" && !DEMO) return {tab:"profile",card:{type:"promo"}};
+    if (p === "anime" || p === "color") return {tab:"montage",card:{type:p}};
+    if (!DEMO && /^media-[a-z0-9.-]+$/.test(p)) return {tab:"montage",card:{type:"media", tool:p.slice(6)}};
     if (p === "audio" && !DEMO) return {tab:"sounds",card:{type:"audio"}};
     if (p === "media" && !DEMO) return {tab:"montage",card:{type:"media"}};
     if (p === "keys" && !DEMO) return {tab:"profile",card:{type:"keys"}};
@@ -500,6 +503,10 @@
     } else {
       bar.hidden = false; document.body.classList.add("tabs-on");
       renderTabbar(bar);
+      view.appendChild(h("div",{class:"quick-nav"},[
+        h("button",{onclick:showSections,"aria-haspopup":"dialog"},["☰ Все разделы"]),
+        h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."])
+      ]));
       if (DEMO) view.appendChild(h("div", {class: "demo-note"}, [inTelegram ? "Демо-режим: адрес API не задан в config.js" : "Демо-режим: данные ненастоящие, запросов в сеть нет"]));
       if (S.card) { view.appendChild(renderCard(S.card)); back = closeCard; }
       else view.appendChild(renderTab(S.tab));
@@ -507,7 +514,70 @@
     // вне Telegram нет нативной BackButton — рисуем свою
     if (back && !(inTelegram && tg.BackButton)) view.insertBefore(h("button", {class: "back", onclick: back}, ["← Назад"]), view.firstChild);
     applyButtons(view);
-    applyBack(back);
+    if(!document.querySelector(".directory[open]"))applyBack(back);
+  }
+  function showSections() {
+    const list=h("div",{class:"directory-grid"});
+    const dialog=h("dialog",{class:"directory","aria-label":"Все разделы"},[
+      h("button",{class:"act",onclick:()=>dialog.close()},["Закрыть"]),h("h2",null,["Все разделы"]),list]);
+    function add(label,action){
+      const item=h("button",{class:"act",onclick:()=>{dialog.close();action();}},[label]);
+      if(label==="Создать видео" || label==="Создать фото")item.style.order="-1";
+      list.appendChild(item);
+    }
+    const card=(label,tab,type,props={})=>add(label,()=>go(tab,{type,...props}));
+    add("Профиль и баланс",openCreditProfile);
+    add("История баланса",()=>{S.profile.ledgerOpen=true;go("profile");loadLedger();});
+    card("Аниме · галерея","generation","anime");
+    add("Замена героя",()=>go("generation"));
+    add("Монтаж",()=>go("montage"));
+    card("Цвет по референсу","montage","color");
+    add("Тренды и разбор",()=>go("trends"));
+    add("Тренд-звуки",()=>go("sounds"));
+    add("Радар авторов",()=>go("radar"));
+    card("Мои монтажи","montage","past");
+    if(!DEMO){
+      card("Мои видео и фото","generation","orders");
+      card("API-ключи","profile","keys");
+      card("Промокод","profile","promo");
+      if(S.me.is_admin)card("Управление","profile","admin");
+      const loading=h("p",{class:"hint",role:"status"},["Загружаем инструменты…"]);
+      dialog.appendChild(loading);
+      Promise.allSettled([
+        S.me.mini_studio_enabled ? api("/mini-studio/models").then(({models})=>{
+          for(const [kind,label] of [["video","Создать видео"],["image","Создать фото"]]){
+            if(models.some(m=>m.modes.some(mode=>mode.id.endsWith(kind) || mode.id===kind+"-edit")))
+              card(label,"generation","mini-studio",{kind});
+          }
+        }):null,
+        loadMotionCatalog().then(tools=>{for(const t of tools||[])card(t.name,"montage","media",{tool:t.id});}),
+        api("/music/catalog").then(data=>{
+          if(data.available)for(const t of [...data.tools,...(data.audio_tools||[])])
+            card(t.name,"sounds","audio",{tool:t.id});
+        })
+      ]).then(results=>{
+        if(results.some(r=>r.status==="rejected"))loading.textContent="Часть инструментов не загрузилась. Открой меню ещё раз.";
+        else loading.remove();
+      });
+    }
+    card("Помощь","profile","help");
+    const back=BTN.back;
+    dialog.addEventListener("close",()=>{dialog.remove();if(BTN.back===dismiss)applyBack(back);},{once:true});
+    const dismiss=()=>dialog.close();
+    document.body.appendChild(dialog);dialog.showModal();applyBack(dismiss);
+  }
+  function studioOrders(){
+    const panel=h("div",null,[h("h1",null,["Мои видео и фото"])]);
+    const status=h("p",{role:"status"},["Загружаем заказы…"]);
+    panel.append(status);
+    api("/mini-studio/generations").then(({orders})=>{
+      status.textContent=orders.length?"":"Заказов пока нет.";
+      for(const order of orders)panel.append(section("№"+order.id,[
+        h("p",null,[order.error || ({done:"Готово",queued:"В очереди",running:"В работе",error:"Ошибка"})[order.status] || order.status]),
+        order.history_url?h("a",{href:order.history_url,target:"_blank",rel:"noopener noreferrer"},["Открыть историю студии"]):null
+      ]));
+    }).catch(()=>{status.textContent="Не удалось загрузить заказы. Открой историю ещё раз.";});
+    return panel;
   }
   function renderTabbar(bar) {
     bar.textContent = "";
@@ -527,14 +597,18 @@
   }
   function renderCard(card) {
     switch (card.type) {
-      case "audio": return (card.panel ||= renderAudioPanel());
-      case "media": return card.panel ||= motionPanel();
+      case "promo": return trialPromoEntry();
+      case "help": return section("Помощь",h("p",null,["Выбери инструмент во «Всех разделах». Проверь цену до запуска. Баланс и операции доступны в профиле. "+(S.me.support || "")]));
+      case "past": return renderHistory();
+      case "orders": return card.panel ||= studioOrders();
+      case "audio": return (card.panel ||= renderAudioPanel(card.tool));
+      case "media": return card.panel ||= motionPanel(card.tool);
       case "keys": return !DEMO ? (card.panel ||= window.openStudioKeys({
         api, base: () => API, h, section, row, confirm: confirmDialog, toast,
         cleanup: fn => { card.back = fn; card.cleanup = fn; }
       })) : stateBox("🔒", "Открой из Telegram");
       case "mini-studio": return (card.panel ||= window.openMiniStudio({
-        h, api, confirm: confirmDialog, draft: (S.miniStudioDraft ||= {}),
+        h, api, onPaid:reloadMe, confirm: confirmDialog, initialKind:card.kind, draft: (S.miniStudioDraft ||= {}),
         upload: async file => {
           const reply = await fetch(API + "/mini-studio/references", {
             method: "POST", body: file, signal: AbortSignal.timeout(90000),
@@ -660,7 +734,7 @@
       S.me = await api("/me", {method: "PATCH", body});
       haptic("success");
       S.trends.loaded = false;
-      S.tab = "trends"; S.card = null;
+      if(!S.card)S.tab = "trends";
       toast("Готово! Профиль сохранён.");
     } catch (e) { handleError(e, finishOnboarding); }
     finally { O.saving = false; mainProgress(false); render(); }
@@ -670,14 +744,14 @@
   function loadMotionCatalog() {
     return api("/v1/media-tools/catalog").then(({tools}) => (motionCatalog = tools));
   }
-  function motionPanel() {
+  function motionPanel(tool) {
     const box = h("div", null, ["Загружаем инструменты…"]);
     const prefix = "/v1/media-tools";
     const headers = {Authorization: "tma " + tg.initData};
     const tools = () => motionCatalog ? Promise.resolve(motionCatalog) : loadMotionCatalog();
     tools().then(catalog => {
       box.replaceChildren(window.openMotionTools({
-        catalog, canOrder: () => true, onPaid: reloadMe,
+        catalog, initialTool:tool, canOrder: () => true, onPaid: reloadMe,
         request: async (path, options = {}) => {
           if (!options.body) return api(prefix + path, {method: options.method, body: options.json});
           const response = await fetch(API + prefix + path, {...options, headers: {...headers, ...options.headers}});
@@ -1124,7 +1198,7 @@
     M.listLoading = true; M.listError = null;
     try { M.list = await api("/montages?limit=20") || []; }
     catch (e) { if (e.status === 401) { showAuth(); return; } M.listError = e; }
-    finally { M.listLoading = false; if (S.tab === "montage" && !S.card) render(); }
+    finally { M.listLoading = false; if (S.tab === "montage" && (!S.card || S.card.type==="past")) render(); }
   }
   function renderMontageCard(card) {
     const key = "montage:" + card.id, mo = S.cards[key];
@@ -1669,7 +1743,7 @@
     } else if (sw.status === "done") {
       const r = sw.result || {};
       box.appendChild(stateBox("✅", "Готово", DEMO ? "Тестовая замена завершена. Файл в чат не отправляется." : "Ролик" + (r.who ? " с героем «" + r.who + "»" : "") + (r.duration ? " (" + mmss(r.duration) + ")" : "") + (r.delivery === "history" ? " готов в истории замен Студии." : " отправил в чат с ботом."),
-        [DEMO ? null : (r.history_url ? h("button", {class: "act primary", onclick: () => openLink(r.history_url)}, ["Скачать оригинал"]) : h("button", {class: "act primary", onclick: () => openBot()}, ["Открыть чат"])), h("button", {class: "act", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
+        [DEMO ? null : (r.history_url ? h("button", {class: "act primary", onclick: () => openLink(r.history_url)}, ["Открыть историю студии"]) : h("button", {class: "act primary", onclick: () => openBot()}, ["Открыть чат"])), h("button", {class: "act", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
       const redo = renderSwapRedo(sw);
       if (redo) box.appendChild(redo);
     } else if (sw.status === "error") {
@@ -1864,14 +1938,20 @@
     finally { state.loading = false; if (S.tab === tab && !S.card) render(); }
   }
 
-  function renderAudioPanel() {
+  function renderAudioPanel(tool) {
     const panel = h("div", {class: "sec mini-music"});
     if (typeof window.mountMusicPanel !== "function") return stateBox("♪", "Инструменты звука не загрузились");
     const musicApi = (path, opts={}) => api("/"+path, {
       method: opts.method, body: opts.json, file: opts.body,
     });
     const music = window.mountMusicPanel(panel, {api:musicApi, signedIn:()=>Boolean(S.me), onPaid:reloadMe});
-    api("/music/catalog").then(music.catalog).catch((e) => {
+    api("/music/catalog").then(data=>{
+      music.catalog(data);
+      const select=panel.querySelector("#music-model");
+      if(tool && Array.from(select.options).some(option=>option.value===tool)){
+        select.value=tool;select.dispatchEvent(new Event("change"));
+      }
+    }).catch((e) => {
       panel.querySelector("#music-tools").textContent=e.message || "Инструменты звука недоступны.";
     });
     queueMicrotask(() => { void music.history(); });
@@ -2138,12 +2218,13 @@
     if (me.is_admin && !DEMO) root.appendChild(section("Владелец", h("button", {class:"act", onclick:()=>openCard({type:"admin"})}, ["Управление"])));
     // кредиты
     const prices = me.prices || {};
-    root.appendChild(section("Кредиты", [
-      h("div", {class: "row"}, [h("div", {class: "lbl"}, [h("span", {class: "bignum"}, [String(me.credits)]), h("small", null, ["разбор " + prices.analysis + " · сценарий " + prices.script + " · монтаж " + prices.montage + " кр."]),
+    root.appendChild(section("Баланс", [
+      h("div", {class: "row"}, [h("div", {class: "lbl"}, [h("span", {class: "bignum"}, [String(me.credits)]), prices.analysis!=null && prices.script!=null && prices.montage!=null && h("small", null, ["разбор " + prices.analysis + " · сценарий " + prices.script + " · монтаж " + prices.montage + " кр."]),
         h("small", null, ["из них на генерацию и замену: " + paidCredits() + " кр."])])]),
+      h("p",{class:"hint"},["Пополнение в Telegram отключено. У связанного профиля общий баланс."]),
       ...(me.packages || []).map(p => h("p", {class:"hint"},
         [(p.kind === "generation" ? p.remaining + " ролик" : p.remaining + " кр.") + " · до " + new Date(p.expires_at).toLocaleString("ru-RU")])),
-      h("div", {class: "acts"}, [h("button", {class: "act", onclick: () => { P.ledgerOpen = !P.ledgerOpen; haptic(); if (P.ledgerOpen && P.ledger === undefined) loadLedger(); render(); }}, [P.ledgerOpen ? "Скрыть историю" : "История списаний"])]),
+      h("div", {class: "acts"}, [h("button", {class: "act", onclick: () => { P.ledgerOpen = !P.ledgerOpen; haptic(); if (P.ledgerOpen && P.ledger === undefined) loadLedger(); render(); }}, [P.ledgerOpen ? "Скрыть историю" : "История баланса"])]),
       P.ledgerOpen ? renderLedger() : null
     ]));
     if (!DEMO) root.appendChild(section(null, row("API-ключи", "Подключить генерацию и монтаж",
@@ -2178,7 +2259,7 @@
   function renderLedger() {
     const P = S.profile;
     if (P.ledger === undefined || P.ledger === null) return P.ledgerError ? h("p", {class: "warn"}, ["Не загрузил. ", h("button", {class: "lnk", onclick: loadLedger}, ["Повторить"])]) : skeleton(3);
-    if (!P.ledger.length) return h("p", {class: "hint"}, ["Списаний пока не было."]);
+    if (!P.ledger.length) return h("p", {class: "hint"}, ["Операций пока нет."]);
     return h("div", {class: "ledger"}, P.ledger.map((x) => h("div", {class: "row"}, [
       h("div", {class: "lbl"}, [(REASON[x.reason] || x.reason) + (x.ref && x.reason === "montage" ? " #" + x.ref : ""), h("small", null, [fmtDate(x.at)])]),
       h("b", {class: x.delta > 0 ? "plus" : "minus"}, [(x.delta > 0 ? "+" : "") + x.delta])
@@ -2208,6 +2289,8 @@
       if (S.montage.cur) S.montage.cur.credits = me.credits;
       if (S.swap.cur) Object.assign(S.swap.cur, {credits: me.credits, paid_credits: paidCredits()});
       if (changed) {
+        const wallet=document.querySelector(".quick-nav .wallet");
+        if(wallet)wallet.textContent="Баланс · "+me.credits+" кр.";
         S.profile.ledger = undefined;
         if (S.profile.ledgerOpen) loadLedger();
       }

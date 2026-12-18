@@ -376,6 +376,16 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
   .trends-edition button:focus-visible { outline:2px solid var(--accent-text); outline-offset:3px; }
 </style>
 <link rel="stylesheet" href="./color.css?v=ux-2">
+<style>
+.quick-nav,.directory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.quick-nav button,.directory-grid .act{min-height:44px;background:var(--card-hi);border:1px solid var(--stroke);border-radius:14px;color:var(--fg);font:600 14px/1.25 system-ui;padding:9px 6px;white-space:normal;overflow-wrap:anywhere}
+.quick-nav .wallet{background:var(--accent);color:var(--on-accent)}
+.directory{background:var(--bg);color:var(--fg);border:1px solid var(--stroke);border-radius:20px;padding:14px;width:min(94vw,480px);max-height:88dvh;overflow:auto}
+.directory::backdrop{background:#0009}
+.directory>.act{float:right}
+.directory h2{margin:8px 0 24px}
+.directory-grid{clear:both}
+</style>
 </head>
 <body>
 <main id="view" class="view"></main>
@@ -386,9 +396,9 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 <script src="./anime.js?v=6"></script>
 <script src="./studio-keys.js?v=1"></script>
 <script src="./music-panel.js?v=rx11"></script>
-<script src="./mini-studio.js?v=3"></script>
-<script src="./motion-tools.js?v=1"></script>
+<script src="./mini-studio.js?v=4"></script>
+<script src="./motion-tools.js?v=2"></script>
 <script src="./demo.js?v=no-stars"></script>
-<script src="./app.js?v=ree63delivery1"></script>
+<script src="./app.js?v=ree40nav1"></script>
 </body>
 </html>

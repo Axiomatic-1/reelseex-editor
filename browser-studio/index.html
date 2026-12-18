@@ -5,15 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
-  <link rel="stylesheet" href="/web-studio/static/studio.css?v=ree25edition1">
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=ree40nav1">
   <script src="/web-studio/music/panel.js?v=rx11" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
-  <script src="/web-studio/static/studio.js?v=ree25edition1" defer></script>
+  <script src="/web-studio/static/studio.js?v=ree40nav1" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
-    <nav aria-label="Разделы"><a href="#gallery">Галерея</a><a href="#composer">Студия</a><a class="prompt-tab" href="/web-studio/prompts/rock-lee-baki/">Промпт</a><a class="trends-tab" href="/web-studio/trends/">Тренды</a><a href="#catalog">Цены</a><a href="#music">Звук</a><a href="/web-studio/replace/">Замена героя</a></nav>
-    <button id="account-button" class="outline" type="button">Войти</button></header>
+    <button id="all-sections" class="outline" aria-haspopup="dialog">☰ Все разделы</button>
+    <nav class="shortcuts" aria-label="Быстрый доступ"><a href="#composer">Студия</a><a href="/web-studio/prompts/rock-lee-baki/">Промпт</a><a href="/web-studio/trends/">Тренды</a><a href="#catalog">Цены</a></nav>
+    <div class="wallet"><button id="account-button" class="outline" type="button">Войти</button>
+      <button id="quick-topup" class="button primary" type="button" hidden>Пополнить баланс</button></div>
+  </header>
+  <dialog id="sections" aria-labelledby="sections-title">
+    <form method="dialog"><button class="outline">Закрыть</button></form>
+    <h2 id="sections-title">Все разделы</h2>
+    <div id="section-list"></div>
+  </dialog>
   <main>
     <section class="intro">
       <div><p class="eyebrow">REELSEEX / WEB STUDIO</p><h1>Студия видео<br>и изображений</h1>
@@ -96,6 +104,12 @@
       <div id="profile-data"><p>История и баланс доступны после входа.</p><button id="profile-login" class="outline" type="button">Войти или зарегистрироваться</button></div>
     </section>
   </main>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <h2 id="help-title">Как пользоваться</h2>
+    <p>Выбери инструмент во «Всех разделах». Добавь описание или свои файлы. Сначала проверь стоимость, затем подтверди запуск.</p>
+    <p>Баланс и история заказов доступны в кабинете. Чтобы видеть те же кредиты в боте, используй один аккаунт Telegram.</p>
+    <form method="dialog"><button class="outline">Закрыть</button></form>
+  </dialog>
   <dialog id="login-dialog" aria-labelledby="login-title">
     <h2 id="login-title">Вход и регистрация</h2><p>Первый вход создаёт аккаунт. Уже пользуешься ботом? Войди через тот же Telegram.</p>
     <button id="telegram-login" class="button primary full" type="button">Войти через Telegram</button>

@@ -1,6 +1,6 @@
 "use strict";
 
-window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
+window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, initialKind, onPaid}) {
   const panel = h("div", {class: "anime-panel"});
   const labels = {
     "text-to-video": "Видео по описанию", "image-to-video": "Оживить фото",
@@ -46,6 +46,8 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
     if (draft.pending) info.textContent = "Параметры изменены. Проверь предыдущий заказ в чате.";
     delete draft.pending;
     draft.prompt = prompt.value;
+    draft.options = {model:model.value,mode:mode.value,resolution:resolution.value,aspect_ratio:ratio.value,
+      duration:duration.value,audio:audio.checked};
     paint();
   }
   function syncMode() {
@@ -138,6 +140,7 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
       }
       draft.order = await api("/mini-studio/generations", {method: "POST", body: draft.pending, timeout: 90000});
       delete draft.pending;
+      void onPaid?.();
       clearTimeout(timer);
       await refreshOrder();
     } catch (error) {
@@ -158,9 +161,20 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft}) {
     limits = data.upload_limits;
     if (!models.length) { info.textContent = "Студия временно недоступна."; return; }
     const pending = draft.pending;
-    options(model, models.map(item => item.id), pending?.model, id => models.find(item => item.id === id).name);
+    const first = initialKind && models.find(item=>item.modes.some(m=>m.id.endsWith(initialKind)||m.id===initialKind+"-edit"));
+    const saved=pending || (first && !models.some(m=>m.id===draft.options?.model &&
+      m.modes.some(mode=>mode.id.endsWith(initialKind)||mode.id===initialKind+"-edit")) ? null : draft.options);
+    options(model, models.map(item => item.id), saved?.model || first?.id, id => models.find(item => item.id === id).name);
     draft.pending = null;
-    syncModel(pending?.mode);
+    syncModel(saved?.mode);
+    if(!pending && saved && saved.model===model.value && saved.mode===mode.value){
+      const current=rule();
+      if(current.resolutions.includes(saved.resolution))resolution.value=saved.resolution;
+      if(current.aspect_ratios.includes(saved.aspect_ratio))ratio.value=saved.aspect_ratio;
+      if(current.durations.includes(Number(saved.duration)))duration.value=saved.duration;
+      if(current.audio?.includes(saved.audio))audio.checked=saved.audio;
+      change();
+    }
     if (pending && pending.model === model.value && pending.mode === mode.value) {
       draft.pending = pending;
       resolution.value = pending.resolution;
