@@ -12,9 +12,7 @@
 <script src="./vendor/telegram-web-app.js"></script>
 <style>
 /* Mini App бота Reelseex — одностраничное приложение (app.js), моки для демо (demo.js), настройки (config.js).
-   Тема своя, фирменная: «чернила + лайм» из логотипа; палитру Telegram (--tg-theme-*) намеренно не берём, чтобы
-   приложение выглядело одинаково у всех. Светлая/тёмная — по теме Telegram: app.js ставит data-theme на <html>
-   (в браузере без Telegram — по prefers-color-scheme). Шрифт заголовков Unbounded лежит рядом (assets/, лицензия OFL). */
+   Базовые стили экранов здесь; системные цвета и навигация в navigation.css. В Telegram выбирается тема клиента, вне Telegram — системная. */
 @font-face { font-family: "Unbounded"; font-style: normal; font-weight: 500 800; font-display: swap; src: url(./assets/unbounded-cyrillic.woff2) format("woff2");
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: "Unbounded"; font-style: normal; font-weight: 500 800; font-display: swap; src: url(./assets/unbounded-latin.woff2) format("woff2");
@@ -282,7 +280,7 @@ textarea::placeholder, input::placeholder { color: var(--hint); }
 .warn { color: var(--danger); font-size: 13.5px; margin-top: 8px; }
 .foot { color: var(--hint); font-size: 13px; text-align: center; margin: 6px 0 12px; }
 
-/* таббар — плавающая стеклянная капсула; нижняя панель — замена MainButton вне Telegram */
+/* Общая структура навигации и нижняя панель (MainButton вне Telegram). Источники --tg-theme-* не обязательны. */
 .tabbar { max-width:736px; margin-inline:auto; position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--safe-b)); z-index: 20; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: var(--tabbar-h);
   padding: 0 6px; background: var(--glass); border: 1px solid var(--stroke); border-radius: 24px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(22px) saturate(1.4);
   backdrop-filter: blur(22px) saturate(1.4); }
@@ -386,6 +384,7 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 .directory h2{margin:8px 0 24px}
 .directory-grid{clear:both}
 </style>
+<link rel="stylesheet" href="./navigation.css?v=ioshome1">
 </head>
 <body>
 <main id="view" class="view"></main>
@@ -399,6 +398,6 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 <script src="./mini-studio.js?v=4"></script>
 <script src="./motion-tools.js?v=2"></script>
 <script src="./demo.js?v=no-stars"></script>
-<script src="./app.js?v=ree40nav1"></script>
+<script src="./app.js?v=ioshome1"></script>
 </body>
 </html>

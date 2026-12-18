@@ -1,0 +1,43 @@
+/* Mini App only. Native Telegram and the standalone checkout own their themes. */
+:root,:root[data-theme=dark]{
+  --display:var(--font);--bg:#101013;--card:#1c1c20;--card-hi:#29292f;--fg:#f5f5f7;--hint:#adadb7;--sub:#c0c0c8;
+  --sep:#393940;--stroke:#34343b;--field:#222228;--accent:#a9c7ff;--accent-text:#a9c7ff;--on-accent:#102246;
+  --chip:#2b2b31;--chip-on:#243551;--glass:#1c1c20;--link:#a9c7ff;--shadow:none;--glow:none;--aura:none;
+  --radius:18px;--radius-s:12px;--art-bg:#16243c;--art-text:#f9fbff;--tabbar-h:62px
+}
+:root[data-theme=light]{
+  --bg:#f2f2f7;--card:#fff;--card-hi:#fff;--fg:#19191c;--hint:#585863;--sub:#50505b;--sep:#dddde4;--stroke:#dbdbe2;
+  --field:#f4f4f8;--accent:#174fb5;--accent-text:#174fb5;--on-accent:#fff;--glass:#fff;--link:#174fb5;
+  --chip:#ebebf0;--chip-on:#e2ebff;--shadow:none;--glow:none;--aura:none
+}
+.quick-nav{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;gap:8px}
+.quick-nav button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:0;border-radius:12px;color:var(--fg);font:600 .92rem/1.3 var(--font);background:var(--card)}
+.quick-nav .ico,.studio-row .ico{display:grid;place-items:center}
+.quick-nav svg{width:17px;height:17px}.quick-nav .wallet{background:var(--chip-on);color:var(--accent-text);font-variant-numeric:tabular-nums}
+.studio-kicker{font:700 .88rem/1.3 var(--font);color:var(--hint);letter-spacing:.015em}
+.studio-home h1{font:750 clamp(2.15rem,9vw,3rem)/1.07 var(--font);letter-spacing:-.045em;margin:4px 0 18px}
+.studio-home h2{font:700 1.18rem/1.3 var(--font);letter-spacing:-.025em;margin:22px 0 9px}
+.feature-swap{display:block;width:100%;overflow:hidden;border-radius:18px;background:var(--art-bg);color:var(--art-text)}
+.feature-swap img{display:block;width:100%;height:clamp(100px,30vw,150px);object-fit:cover}
+.feature-copy{position:relative;display:grid;gap:3px;padding:14px 52px 17px 17px}
+.feature-copy strong{font:700 1.35rem/1.2 var(--font);letter-spacing:-.02em}
+.feature-copy small{color:#d1dbeb;font-size:.90rem;line-height:1.35}
+.feature-arrow{position:absolute;right:17px;top:50%;transform:translateY(-50%);font-size:21px}
+.studio-rows,.directory details{border-radius:15px;background:var(--card);overflow:hidden}
+.studio-row{display:flex;width:100%;gap:12px;align-items:center;padding:11px 15px;min-height:58px}
+.studio-row+.studio-row{border-top:1px solid var(--sep)}
+.studio-row .ico{flex:none;width:34px;height:34px;border-radius:9px;color:var(--accent-text);background:var(--chip-on)}
+.studio-row .ico svg{width:20px;height:20px}.row-copy{display:grid;gap:1px}.row-copy strong{font-size:1rem}
+.row-copy small{font-size:.84rem;color:var(--hint)}.chevron{margin-inline-start:auto;color:var(--hint);font-size:1.4rem}
+.tabbar{grid-template-columns:repeat(4,minmax(0,1fr));border-radius:19px}
+.tab .lab{font-size:.73rem}.tab[aria-current=page]{color:var(--accent-text)}.tab[aria-current=page] .ico{background:var(--chip-on);color:var(--accent-text)}
+.directory{border:0;border-radius:20px;padding:16px;max-height:85dvh;width:min(94vw,480px)}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.sheet-head h2{margin:0;font:700 1.45rem/1.1 var(--font);letter-spacing:-.035em}
+.sheet-close{min-height:44px;padding:6px 12px;background:var(--chip-on);color:var(--accent-text);border-radius:12px;font-weight:600}
+.directory-groups{display:grid;gap:8px}.directory summary,.sheet-list button{min-height:46px;padding:12px 14px;cursor:pointer}
+.directory summary{font-weight:650}.sheet-list button{display:block;width:100%;border-top:1px solid var(--sep);color:var(--link)}
+.directory summary:focus-visible,.directory button:focus-visible,.studio-row:focus-visible{outline:2px solid var(--link);outline-offset:-3px}
+.generation-intro{background:var(--card)}
+:root[data-theme=light] .brand .word b{background:none;color:var(--accent-text)}
+@media(max-width:360px){.quick-nav button{padding-inline:9px;gap:5px;font-size:.84rem}}

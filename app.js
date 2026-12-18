@@ -29,9 +29,10 @@
   function setApi(base) { API = base; try { sessionStorage.setItem("reelseex_api", base); } catch (e) { /* ignore */ } }
   const BOT = String(CFG.bot || "Reelseex_bot").replace(/^@/, "");
   const DEMO_API = window.REELSEEX_DEMO || null;
-  const TABS = [["montage", "montage", "Монтаж"], ["generation", "generation", "Генерация"], ["sounds", "sounds", "Звуки"], ["trends", "trends", "Тренды"], ["radar", "radar", "Радар"], ["profile", "profile", "Профиль"]];
+  const TABS = [["studio-home","generation","Студия"],["montage","montage","Монтаж"],["trends","trends","Тренды"],["profile","profile","Профиль"]];
   // иконки таббара — свои SVG (обводка цветом текста), а не эмодзи: одинаковы на всех телефонах и красятся под тему
   const ICONS = {
+    directory: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     generation: '<path d="M12 2.5l2.5 6.8 7 2.7-7 2.7-2.5 6.8-2.5-6.8-7-2.7 7-2.7L12 2.5zM19 2v4m-2-2h4"/>',
     montage: '<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10.4 9.3v5.4l4.7-2.7z" fill="currentColor"/>',
     sounds: '<path d="M9 18V6.2l10-2.2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
@@ -39,7 +40,8 @@
     radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/>',
     profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5"/>'
   };
-  const TAB_NAMES = TABS.map((t) => t[0]);
+  const TAB_PARENT = {generation:"studio-home",sounds:"trends",radar:"trends"};
+  const TAB_NAMES = [...TABS.map(t => t[0]), ...Object.keys(TAB_PARENT)];
   const STYLE_ORDER = ["auto", "talking", "vlog", "sport", "aesthetic", "trend", "ad"];
   const MUSIC = [["trend", "Тренд"], ["library", "Бесплатная"], ["none", "Без музыки"]];
   const PLATFORM = {yt: "▶️ Shorts", tt: "🎵 TikTok", ig: "📸 Reels", vk: "🟦 VK", file: "📎 Файл"};
@@ -432,6 +434,7 @@
     if (S.tab === tab && !card && !S.card) { window.scrollTo(0, 0); return; }
     S.scroll[S.tab + (S.card ? ":card" : "")] = window.scrollY;
     if (S.card?.cleanup) S.card.cleanup();
+    if (tab !== S.tab) S.tabBack = TAB_PARENT[tab] ? (TAB_PARENT[S.tab] ? S.tabBack || TAB_PARENT[S.tab] : S.tab) : null;
     S.tab = tab; S.card = card || null; S.montage.picker = null;
     if (tab === "profile") S.profile.fresh = false;
     if (tab === "trends" || tab === "sounds") {
@@ -504,12 +507,15 @@
       bar.hidden = false; document.body.classList.add("tabs-on");
       renderTabbar(bar);
       view.appendChild(h("div",{class:"quick-nav"},[
-        h("button",{onclick:showSections,"aria-haspopup":"dialog"},["☰ Все разделы"]),
+        h("button",{onclick:showSections,"aria-haspopup":"dialog"},[icon("directory"), "Все разделы"]),
         h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."])
       ]));
       if (DEMO) view.appendChild(h("div", {class: "demo-note"}, [inTelegram ? "Демо-режим: адрес API не задан в config.js" : "Демо-режим: данные ненастоящие, запросов в сеть нет"]));
       if (S.card) { view.appendChild(renderCard(S.card)); back = closeCard; }
-      else view.appendChild(renderTab(S.tab));
+      else {
+        view.appendChild(renderTab(S.tab));
+        if (TAB_PARENT[S.tab]) back = () => go(S.tabBack || TAB_PARENT[S.tab]);
+      }
     }
     // вне Telegram нет нативной BackButton — рисуем свою
     if (back && !(inTelegram && tg.BackButton)) view.insertBefore(h("button", {class: "back", onclick: back}, ["← Назад"]), view.firstChild);
@@ -517,50 +523,59 @@
     if(!document.querySelector(".directory[open]"))applyBack(back);
   }
   function showSections() {
-    const list=h("div",{class:"directory-grid"});
-    const dialog=h("dialog",{class:"directory","aria-label":"Все разделы"},[
-      h("button",{class:"act",onclick:()=>dialog.close()},["Закрыть"]),h("h2",null,["Все разделы"]),list]);
-    function add(label,action){
-      const item=h("button",{class:"act",onclick:()=>{dialog.close();action();}},[label]);
-      if(label==="Создать видео" || label==="Создать фото")item.style.order="-1";
-      list.appendChild(item);
+    const list=h("div",{class:"directory-groups"});
+    const dialog=h("dialog",{class:"directory","aria-labelledby":"directory-title"},[
+      h("div",{class:"sheet-head"},[h("h2",{id:"directory-title"},["Все разделы"]),
+        h("button",{class:"sheet-close",onclick:()=>dialog.close()},["Закрыть"])]),list]);
+    function group(title,open=false){
+      const body=h("div",{class:"sheet-list"});
+      const heading=h("summary",null,[title]);
+      const details=h("details",{open,hidden:true},[heading,body]);
+      list.append(details);
+      return (label,action)=>{
+        details.hidden=false;
+        body.append(h("button",{onclick:()=>{dialog.close();action();}},[label]));
+      };
     }
-    const card=(label,tab,type,props={})=>add(label,()=>go(tab,{type,...props}));
-    add("Профиль и баланс",openCreditProfile);
-    add("История баланса",()=>{S.profile.ledgerOpen=true;go("profile");loadLedger();});
-    card("Аниме · галерея","generation","anime");
-    add("Замена героя",()=>go("generation"));
-    add("Монтаж",()=>go("montage"));
-    card("Цвет по референсу","montage","color");
-    add("Тренды и разбор",()=>go("trends"));
-    add("Тренд-звуки",()=>go("sounds"));
-    add("Радар авторов",()=>go("radar"));
-    card("Мои монтажи","montage","past");
+    const visual=group("Видео и фото",true), edit=group("Монтаж и эффекты"),
+      sound=group("Музыка и речь"), ideas=group("Тренды и авторы"), work=group("Мои работы"),
+      account=group("Профиль и помощь");
+    const card=(add,label,tab,type,props={})=>add(label,()=>go(tab,{type,...props}));
+    visual("Замена героя",()=>go("generation"));
+    card(visual,"Аниме · галерея","generation","anime");
+    edit("Монтаж",()=>go("montage"));
+    card(edit,"Цвет по референсу","montage","color");
+    ideas("Тренды и разбор",()=>go("trends"));
+    ideas("Тренд-звуки",()=>go("sounds"));
+    ideas("Радар авторов",()=>go("radar"));
+    card(work,"Мои монтажи","montage","past");
+    account("Профиль и баланс",openCreditProfile);
+    account("История баланса",()=>{S.profile.ledgerOpen=true;go("profile");loadLedger();});
     if(!DEMO){
-      card("Мои видео и фото","generation","orders");
-      card("API-ключи","profile","keys");
-      card("Промокод","profile","promo");
-      if(S.me.is_admin)card("Управление","profile","admin");
+      card(work,"Мои видео и фото","generation","orders");
+      card(account,"API-ключи","profile","keys");
+      card(account,"Промокод","profile","promo");
+      if(S.me.is_admin)card(account,"Управление","profile","admin");
       const loading=h("p",{class:"hint",role:"status"},["Загружаем инструменты…"]);
       dialog.appendChild(loading);
       Promise.allSettled([
         S.me.mini_studio_enabled ? api("/mini-studio/models").then(({models})=>{
           for(const [kind,label] of [["video","Создать видео"],["image","Создать фото"]]){
             if(models.some(m=>m.modes.some(mode=>mode.id.endsWith(kind) || mode.id===kind+"-edit")))
-              card(label,"generation","mini-studio",{kind});
+              card(visual,label,"generation","mini-studio",{kind});
           }
         }):null,
-        loadMotionCatalog().then(tools=>{for(const t of tools||[])card(t.name,"montage","media",{tool:t.id});}),
+        loadMotionCatalog().then(tools=>{for(const t of tools||[])card(edit,t.name,"montage","media",{tool:t.id});}),
         api("/music/catalog").then(data=>{
           if(data.available)for(const t of [...data.tools,...(data.audio_tools||[])])
-            card(t.name,"sounds","audio",{tool:t.id});
+            card(sound,t.name,"sounds","audio",{tool:t.id});
         })
       ]).then(results=>{
         if(results.some(r=>r.status==="rejected"))loading.textContent="Часть инструментов не загрузилась. Открой меню ещё раз.";
         else loading.remove();
       });
     }
-    card("Помощь","profile","help");
+    card(account,"Помощь","profile","help");
     const back=BTN.back;
     dialog.addEventListener("close",()=>{dialog.remove();if(BTN.back===dismiss)applyBack(back);},{once:true});
     const dismiss=()=>dialog.close();
@@ -579,13 +594,34 @@
     }).catch(()=>{status.textContent="Не удалось загрузить заказы. Открой историю ещё раз.";});
     return panel;
   }
+  function renderStudioHome() {
+    const row=(ic,label,description,onClick)=>h("button",{class:"studio-row",onclick:onClick},[
+      icon(ic),h("span",{class:"row-copy"},[h("strong",null,[label]),h("small",null,[description])]),
+      h("span",{class:"chevron","aria-hidden":"true"},["›"])]);
+    return h("div",{class:"studio-home"},[
+      h("div",{class:"studio-kicker"},["ReelseeX"]),
+      h("h1",null,["Студия"]),
+      h("button",{class:"feature-swap",onclick:()=>go("generation")},[
+        h("img",{src:"./assets/swap-frames.svg",alt:"",width:320,height:120}),
+        h("span",{class:"feature-copy"},[h("strong",null,["Заменить героя"]),
+          h("small",null,["Другой персонаж в твоём видео"]),h("span",{class:"feature-arrow","aria-hidden":"true"},["↗"])])]),
+      h("h2",null,["Инструменты"]),
+      h("div",{class:"studio-rows"},[
+        !DEMO && S.me.mini_studio_enabled ? row("generation","Студия видео и фото","Выбрать модель и формат",()=>go("generation",{type:"mini-studio"})):null,
+        row("montage","Аниме-стили","Посмотреть примеры",()=>go("generation",{type:"anime"})),
+        row("sounds","Найти звук","Подборка для Reels",()=>go("sounds"))
+      ])
+    ]);
+  }
   function renderTabbar(bar) {
     bar.textContent = "";
-    TABS.forEach(([id, ic, label]) => bar.appendChild(h("button", {class: "tab", "aria-current": S.tab === id ? "page" : null, onclick: () => { haptic(); go(id); }},
+    const current = TAB_PARENT[S.tab] || S.tab;
+    TABS.forEach(([id, ic, label]) => bar.appendChild(h("button", {class: "tab", "aria-current": current === id ? "page" : null, onclick: () => { haptic(); go(id); }},
       [icon(ic), h("span", {class: "lab"}, [label])])));
   }
   function renderTab(tab) {
     switch (tab) {
+      case "studio-home": return renderStudioHome();
       case "montage": return renderMontageTab();
       case "generation": return renderSwapCard();
       case "sounds": return renderSoundsTab();
@@ -734,7 +770,7 @@
       S.me = await api("/me", {method: "PATCH", body});
       haptic("success");
       S.trends.loaded = false;
-      if(!S.card)S.tab = "trends";
+      if(!S.card)S.tab = "studio-home";
       toast("Готово! Профиль сохранён.");
     } catch (e) { handleError(e, finishOnboarding); }
     finally { O.saving = false; mainProgress(false); render(); }
@@ -2330,7 +2366,7 @@
     return t;
   }
   function applyTheme() {
-    const t = themeName(), bg = t === "light" ? "#f2f0e9" : "#0a0913";
+    const t = themeName(), bg = t === "light" ? "#f2f2f7" : "#101013";
     document.documentElement.setAttribute("data-theme", t);
     if (!tg) return;
     try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); if (tg.setBottomBarColor) tg.setBottomBarColor(bg); }
@@ -2392,7 +2428,7 @@
       render(); return;
     }
     try { const c = await api("/montage/current", {timeout: 5000}); S.montage.cur = c && c.montage ? c.montage : null; } catch (e) { S.montage.cur = undefined; }
-    S.tab = S.montage.cur ? "montage" : "trends";
+    S.tab = S.montage.cur ? "montage" : "studio-home";
     render();
   }
   boot();
