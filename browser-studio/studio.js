@@ -57,18 +57,22 @@ function takeAuthDraft() {
     if(draft && draft.expires>Date.now() && typeof draft.prompt==="string")return draft;
   } catch {}
 }
-async function auth(provider, intent, returnToComposer=false) {
+async function auth(provider, intent, returnToComposer=false, resumeTopup=false) {
   try {
     const redirect=await api("auth/"+provider+"/"+intent,{method:"POST"});
     storeSelection();
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({
-        topup:wantsTopup, prompt:$("prompt").value, expires:Date.now()+15*60*1000,
+        topup:wantsTopup || resumeTopup, prompt:$("prompt").value, expires:Date.now()+15*60*1000,
         profile:!returnToComposer && (intent==="link" || location.hash==="#profile"), hadFiles:Boolean($("refs").files.length)
       }));
     } catch {}
     location.assign(redirect.url);
-  } catch(e) { if($("login-dialog").open)$("login-status").textContent=e.message;else project(e.message); }
+  } catch(e) {
+    if($("login-dialog").open)$("login-status").textContent=e.message;
+    else if(resumeTopup && $("topup-dialog").open)topupStatus(e.message);
+    else project(e.message);
+  }
 }
 
 function options(id, values, desired) {
@@ -473,21 +477,29 @@ function renderAccount() {
   $("quick-topup").hidden=telegramMiniApp;
   $("quick-topup").disabled=state.busy;
   renderReferences();updateCheckout();updateEstimate();
+  const profileTopup=()=>{
+    if(telegramMiniApp)return;
+    const cta=button("Пополнить баланс",requestTopup,"button primary profile-topup");
+    cta.id="profile-topup";
+    area.append(cta);
+  };
   if(!state.account) {
-    area.replaceChildren(node("p","История и баланс доступны после входа."),button("Войти или зарегистрироваться",showLogin));
+    area.replaceChildren(node("p","История и баланс доступны после входа."));
+    profileTopup();
+    area.append(button("Войти или зарегистрироваться",showLogin));
     return;
   }
   const u=state.account;
   area.replaceChildren(node("p",u.name || "Пользователь"),node("p","Баланс "+money(u.total_credits ?? u.credits)),
     node("p","Доступно для генерации "+money(u.credits),"quiet"));
-  if(!u.telegram)area.append(node("p",state.auth.telegram ?
+  profileTopup();
+  if(!u.telegram && !telegramMiniApp)area.append(node("p",state.auth.telegram ?
     "Для пополнения привяжи Telegram из бота. Баланс и история будут общими." :
     "Для пополнения нужен связанный Telegram. Привязка сейчас недоступна."));
   if(u.linked.includes("google"))area.append(node("p","Google подключён.","quiet"));
   for(const pack of u.packages || [])area.append(node("p",(pack.kind==="generation" ? pack.remaining+" ролик" : money(pack.remaining))+
     " · до "+localDate.format(new Date(pack.expires_at)),"quiet"));
   if(u.telegram)area.append(node("p","Telegram подключён.","quiet"));
-  if(u.telegram && !telegramMiniApp)area.insertBefore(button("Пополнить баланс",requestTopup,"button primary"),area.children[3]);
   for(const [provider,label] of [["telegram","Telegram"],["google","Google"]]) {
     if(!u.linked.includes(provider) && (provider!=="telegram" || !u.telegram)) {
       if(state.auth[provider]){
@@ -645,11 +657,16 @@ async function submitProject(event) {
 }
 
 function requestTopup(){
+  restrictTelegram();
   if(telegramMiniApp)return $("profile").scrollIntoView();
   if(!state.account){wantsTopup=true;showLogin();return;}
   if(!state.account.telegram){
-    $("profile").scrollIntoView();
-    $("link-telegram")?.focus({preventScroll:true});
+    const dialog=$("topup-dialog"), area=$("topup-methods");
+    area.replaceChildren(node("p","Привяжи Telegram, чтобы пополнить общий баланс и пользоваться кредитами в боте."));
+    topupStatus("");
+    if(state.auth.telegram)area.append(button("Привязать Telegram",()=>auth("telegram","link",false,true),"button primary full"));
+    else topupStatus("Привязка Telegram сейчас недоступна. Пополнение пока не начать.");
+    if(!dialog.open)dialog.showModal();
     return;
   }
   return openTopup();
@@ -811,6 +828,7 @@ function clearMusicAccount() { musicPanel.reset(); }
       "Сессия не открылась. Войди снова, чтобы добавить файлы.");
     else {showLogin();$("login-status").textContent=outcome==="cancelled"?"Вход отменён.":"Вход или привязка не подтверждены. Попробуй снова.";}
   }
+  if(!outcome && location.hash==="#profile")requestAnimationFrame(()=>$("profile").scrollIntoView());
   if(!telegramMiniApp && topupReturn && /^[\da-f-]{36}$/.test(topupReturn)){
     if(state.account?.telegram)await openTopup(topupReturn);
     else if(!state.account && !$("login-dialog").open)showLogin();
