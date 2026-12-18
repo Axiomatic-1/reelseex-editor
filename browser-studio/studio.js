@@ -6,9 +6,10 @@ const modes = {"text-to-video":"Видео по описанию", "image-to-vid
 const state = {models:[], monthlyPlans:[], uploadLimits:{}, account:null, auth:{}, enabled:false, kind:"all", pending:null, busy:false};
 let selection = {};
 let topupReturn = null;
-let telegramMiniApp = /(?:^|[#&?])tgWebApp(?:Data|Platform|Version)=/.test(location.hash + location.search) ||
+const isTelegramSurface = () => /(?:^|[#&?])tgWebApp(?:Data|Platform|Version)=/.test(location.hash + location.search) ||
   Boolean(window.Telegram?.WebApp?.initData || window.TelegramWebviewProxy ||
     typeof window.external?.notify === "function");
+let telegramMiniApp = isTelegramSurface();
 try {
   if(telegramMiniApp)sessionStorage.setItem("reelseex-telegram-mini-app","1");
   else telegramMiniApp=sessionStorage.getItem("reelseex-telegram-mini-app")==="1";
@@ -24,7 +25,7 @@ const localDate = new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:
 
 async function api(path, options={}) {
   const request = {...options, credentials:"same-origin", cache:"no-store", headers:{...options.headers}};
-  if(telegramMiniApp && path.startsWith("payments/")) request.headers["X-Reelseex-Surface"]="telegram-mini-app";
+  if((telegramMiniApp || isTelegramSurface()) && path.startsWith("payments/")) request.headers["X-Reelseex-Surface"]="telegram-mini-app";
   if (state.account?.csrf && request.method && request.method!=="GET") request.headers["X-CSRF-Token"]=state.account.csrf;
   if (options.json!==undefined) {request.headers["Content-Type"]="application/json";request.body=JSON.stringify(options.json);}
   const reply=await fetch(root+path,request);
@@ -653,6 +654,18 @@ function requestTopup(){
   }
   return openTopup();
 }
+function restrictTelegram(){
+  if(telegramMiniApp || !isTelegramSurface())return;
+  telegramMiniApp=true;
+  try {sessionStorage.setItem("reelseex-telegram-mini-app","1");} catch {}
+  $("topup-dialog").close();
+  $("topup-methods").replaceChildren();
+  $("confirm-profile").textContent="Баланс";
+  renderMonthlyCatalog([]);
+  renderAccount();
+}
+window.addEventListener("hashchange",restrictTelegram);
+window.addEventListener("pageshow",restrictTelegram);
 $("quick-topup").onclick=requestTopup;
 $("login-dialog").addEventListener("close",()=>{wantsTopup=false;});
 $("all-sections").onclick=()=>{
