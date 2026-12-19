@@ -6,6 +6,10 @@ const modes = {"text-to-video":"Видео по описанию", "image-to-vid
 const state = {models:[], monthlyPlans:[], uploadLimits:{}, account:null, auth:{}, enabled:false, kind:"all", pending:null, busy:false};
 let selection = {};
 let topupReturn = null;
+const query = new URLSearchParams(location.search);
+const planId = value => typeof value === "string" && /^[a-z0-9-]{1,48}$/.test(value) ? value : null;
+let planEntry = query.get("payment") === "sbp";
+let selectedPlan = planEntry ? planId(query.get("package")) : null;
 const isTelegramSurface = () => /(?:^|[#&?])tgWebApp(?:Data|Platform|Version)=/.test(location.hash + location.search) ||
   Boolean(window.Telegram?.WebApp?.initData || window.TelegramWebviewProxy ||
     typeof window.external?.notify === "function");
@@ -16,6 +20,10 @@ try {
   selection = JSON.parse(sessionStorage.getItem("reelseex-studio-selection") || "{}");
   topupReturn = sessionStorage.getItem("reelseex-topup-return");
 } catch {}
+if(planEntry && !telegramMiniApp){
+  document.body.classList.add("sbp-entry-on");
+  $("sbp-entry").hidden=false;
+}
 const node=(tag,text,cls)=>{const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(cls)e.className=cls; return e;};
 const button=(text,action,cls="outline")=>{const e=node("button",text,cls);e.type="button";e.addEventListener("click",action);return e;};
 const project=text=>{$("project-status").textContent=text;};
@@ -31,7 +39,13 @@ async function api(path, options={}) {
   const reply=await fetch(root+path,request);
   if (!reply.ok) {
     const data=await reply.json().catch(()=>({}));
-    if (reply.status===401 && state.account) {state.account=null;state.pending=null;renderAccount();clearMusicAccount();showLogin();}
+    if(reply.status===401 && state.account){
+      state.account=null;state.pending=null;renderAccount();clearMusicAccount();
+      if(planEntry && !telegramMiniApp){
+        $("topup-dialog").close();
+        renderPlanEntry("Сессия истекла. Выбранный пакет сохранён — войди снова.");
+      }else showLogin();
+    }
     if(reply.status===402 && !telegramMiniApp && state.account?.telegram && !path.startsWith("payments/"))
       requestTopup();
     throw Object.assign(new Error(data.message || "Не удалось выполнить запрос."),{status:reply.status});
@@ -54,15 +68,17 @@ function takeAuthDraft() {
     const raw=sessionStorage.getItem(draftKey);
     sessionStorage.removeItem(draftKey);
     const draft=JSON.parse(raw);
-    if(draft && draft.expires>Date.now() && typeof draft.prompt==="string")return draft;
+    if(draft && draft.expires>Date.now() && (planId(draft.planTopup) || typeof draft.prompt==="string"))return draft;
   } catch {}
 }
-async function auth(provider, intent, returnToComposer=false, resumeTopup=false) {
+async function auth(provider, intent, returnToComposer=false, resumeTopup=false, planTopup=null) {
   try {
     const redirect=await api("auth/"+provider+"/"+intent,{method:"POST"});
     storeSelection();
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({
+      sessionStorage.setItem(draftKey, JSON.stringify(planTopup ? {
+        planTopup, expires:Date.now()+10*60*1000
+      } : {
         topup:wantsTopup || resumeTopup, prompt:$("prompt").value, expires:Date.now()+15*60*1000,
         profile:!returnToComposer && (intent==="link" || location.hash==="#profile"), hadFiles:Boolean($("refs").files.length)
       }));
@@ -70,6 +86,7 @@ async function auth(provider, intent, returnToComposer=false, resumeTopup=false)
     location.assign(redirect.url);
   } catch(e) {
     if($("login-dialog").open)$("login-status").textContent=e.message;
+    else if(planTopup && !telegramMiniApp)$("sbp-entry-status").textContent=e.message;
     else if(resumeTopup && $("topup-dialog").open)topupStatus(e.message);
     else project(e.message);
   }
@@ -319,14 +336,14 @@ async function runTopup(control, action) {
   finally {control.disabled=false;}
 }
 
-function renderTopup(data) {
+function renderTopup(data, preferred=null) {
   const area=$("topup-methods");
   area.replaceChildren();
   if(!state.enabled)area.append(node("p","Пополнение доступно для общего баланса ReelseeX. Использовать кредиты можно в боте.","quiet"));
-  renderSbp(area,data);
+  renderSbp(area,data,preferred);
 }
 
-function renderSbp(area,data) {
+function renderSbp(area,data,preferred) {
   area.append(node("h3","СБП через ЮKassa"));
   const plans=data.monthly_plans || [];
   const packs=plans.length ? plans : data.sbp;
@@ -345,11 +362,14 @@ function renderSbp(area,data) {
       }
       area.append(list);
     }
+  } else if(!open && preferred && !plans.some(plan=>plan.id===preferred)){
+    area.append(node("p","Выбранный пакет больше недоступен. Закрой окно и выбери другой.","quiet"));
   } else if(!open){
     const form=node("form");
     const label=node("label",plans.length?"Пакет на 30 дней":"Пакет кредитов");label.htmlFor="sbp-pack";
     const select=node("select");select.id="sbp-pack";
     select.replaceChildren(...packs.map(pack=>new Option(packageLabel(pack)+" · "+rubles.format(pack.kopecks/100),pack.id || pack.credits)));
+    if(preferred)select.value=preferred;
     const chosenPack=()=>packs.find(p=>String(p.id || p.credits)===select.value);
     const bonus=node("p","","quiet");bonus.setAttribute("aria-live","polite");
     const examples=node("details");
@@ -403,14 +423,17 @@ function renderSbp(area,data) {
   }
 }
 
-async function openTopup(returnId) {
+async function openTopup(returnId, preferred=null) {
   if(telegramMiniApp)return;
   const dialog=$("topup-dialog");
   $("topup-methods").replaceChildren();topupStatus("Загружаем способы оплаты…");
   if(!dialog.open)dialog.showModal();
   try {
     if(returnId)await checkSbp(returnId);
-    else {renderTopup(await api("payments/"));topupStatus("");}
+    else {
+      const offer=await api("payments/");
+      if(!telegramMiniApp && dialog.open){renderTopup(offer,preferred);topupStatus("");}
+    }
   } catch(e) {topupStatus(e.message);}
 }
 
@@ -671,6 +694,64 @@ function requestTopup(){
   }
   return openTopup();
 }
+function planEntryPath(id) {
+  return root+"?payment=sbp"+(id ? "&package="+encodeURIComponent(id) : "")+"#sbp-entry";
+}
+function renderPlanEntry(message="") {
+  const panel=$("sbp-entry"), actions=$("sbp-entry-actions"), status=$("sbp-entry-status");
+  panel.hidden=!planEntry || telegramMiniApp;
+  document.body.classList.toggle("sbp-entry-on",!panel.hidden);
+  if(panel.hidden)return;
+  const plans=state.monthlyPlans.filter(plan=>planId(plan.id));
+  const selected=plans.find(plan=>plan.id===selectedPlan);
+  status.textContent=message || (selectedPlan && !selected ? "Пакет больше недоступен. Выбери другой."
+    : !plans.length ? "Пакеты сейчас недоступны. Обнови страницу чуть позже." : "");
+  const cards=$("sbp-entry-plans");
+  cards.replaceChildren(...plans.map(plan=>{
+    const ctrl=button("",()=>{
+      selectedPlan=plan.id;
+      history.replaceState(null,"",planEntryPath(selectedPlan));
+      renderPlanEntry();
+      $("sbp-entry-continue")?.focus({preventScroll:true});
+    },"sbp-entry-plan");
+    ctrl.setAttribute("aria-pressed",String(plan===selected));
+    ctrl.append(node("strong",packageLabel(plan)),node("small",rubles.format(plan.kopecks/100)));
+    return ctrl;
+  }));
+  actions.replaceChildren();
+  $("sbp-entry-help").hidden=!selected || Boolean(state.account?.telegram);
+  if(!selected)return;
+  $("sbp-entry-link").value=new URL(planEntryPath(selected.id),location.origin).href;
+  const action=(provider,intent)=>async e=>{
+    restrictTelegram();
+    if(telegramMiniApp)return;
+    const ctrl=e.currentTarget;
+    ctrl.disabled=true;
+    try{await auth(provider,intent,false,false,selected.id);}finally{ctrl.disabled=false;}
+  };
+  const main=state.account?.telegram ? button("Продолжить к оплате",()=>{
+    restrictTelegram();
+    if(!telegramMiniApp)return openTopup(undefined,selected.id);
+  },"button primary") : button(state.account ? "Привязать Telegram" : "Войти через Telegram",
+    action("telegram",state.account ? "link" : "login"),"button primary");
+  main.id="sbp-entry-continue";
+  if(!state.account?.telegram && !state.auth.telegram){
+    main.disabled=true;
+    if(!status.textContent)status.textContent="Вход через Telegram сейчас недоступен.";
+  }
+  actions.append(main);
+  if(!state.account && state.auth.google)actions.append(button("Войти через Google",action("google","login")));
+}
+$("sbp-entry-copy").onclick=async()=>{
+  const field=$("sbp-entry-link");
+  try{
+    await navigator.clipboard.writeText(field.value);
+    $("sbp-entry-status").textContent="Ссылка скопирована. Открой её в Safari, чтобы сохранить выбор.";
+  }catch{
+    field.focus();field.select();
+    $("sbp-entry-status").textContent="Скопируй выделенную ссылку и открой её в Safari.";
+  }
+};
 function restrictTelegram(){
   if(telegramMiniApp || !isTelegramSurface())return;
   telegramMiniApp=true;
@@ -679,6 +760,7 @@ function restrictTelegram(){
   $("topup-methods").replaceChildren();
   $("confirm-profile").textContent="Баланс";
   renderMonthlyCatalog([]);
+  renderPlanEntry();
   renderAccount();
 }
 window.addEventListener("hashchange",restrictTelegram);
@@ -816,7 +898,16 @@ function clearMusicAccount() { musicPanel.reset(); }
   const outcome=new URLSearchParams(location.search).get("auth");
   if(outcome){
     const draft=takeAuthDraft();
-    if(draft)$("prompt").value=draft.prompt;
+    if(planId(draft?.planTopup) && !telegramMiniApp){
+      planEntry=true;
+      selectedPlan=draft.planTopup;
+      history.replaceState(null,"",planEntryPath(selectedPlan));
+      renderPlanEntry(outcome==="cancelled" ? "Вход отменён. Выбранный пакет сохранён." :
+        outcome!=="ok" || !state.account ? "Вход не подтверждён. Выбранный пакет сохранён — попробуй снова." : "");
+      requestAnimationFrame(()=>$("sbp-entry").scrollIntoView());
+      return;
+    }
+    if(typeof draft?.prompt==="string")$("prompt").value=draft.prompt;
     if(outcome==="ok" && draft?.topup && state.account && !telegramMiniApp){
       draft.profile=true;
       requestTopup();
@@ -827,6 +918,11 @@ function clearMusicAccount() { musicPanel.reset(); }
     if(outcome==="ok")project(state.account ? "Вход подтверждён."+(draft?.hadFiles?" Выбери файлы заново.":"") :
       "Сессия не открылась. Войди снова, чтобы добавить файлы.");
     else {showLogin();$("login-status").textContent=outcome==="cancelled"?"Вход отменён.":"Вход или привязка не подтверждены. Попробуй снова.";}
+  }
+  if(planEntry && !telegramMiniApp){
+    renderPlanEntry();
+    requestAnimationFrame(()=>$("sbp-entry").scrollIntoView());
+    return;
   }
   if(!outcome && location.hash==="#profile")requestAnimationFrame(()=>$("profile").scrollIntoView());
   if(!telegramMiniApp && topupReturn && /^[\da-f-]{36}$/.test(topupReturn)){

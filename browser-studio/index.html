@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
-  <link rel="stylesheet" href="/web-studio/static/studio.css?v=profile-topup1">
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=plan-first1">
   <script src="/web-studio/music/panel.js?v=rx11" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
-  <script src="/web-studio/static/studio.js?v=profile-topup1" defer></script>
+  <script src="/web-studio/static/studio.js?v=plan-first1" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
@@ -23,6 +23,21 @@
     <div id="section-list"></div>
   </dialog>
   <main>
+    <section id="sbp-entry" class="sbp-entry" aria-labelledby="sbp-entry-title" hidden>
+      <p class="eyebrow">REELSEEX / ПОПОЛНЕНИЕ СБП</p>
+      <h1 id="sbp-entry-title">Выбери пакет</h1>
+      <p>Кредиты для ReelseeX на 30 дней. Продление вручную, без автосписаний.</p>
+      <div id="sbp-entry-plans" class="sbp-entry-plans" aria-label="Пакеты кредитов"></div>
+      <p id="sbp-entry-status" class="quiet" role="status">Загружаем пакеты…</p>
+      <div id="sbp-entry-actions" class="sbp-entry-actions"></div>
+      <details id="sbp-entry-help" hidden>
+        <summary>Не получается войти через Telegram?</summary>
+        <p>На официальном экране Telegram попробуй вариант входа по номеру. Если кнопка там не реагирует, открой ссылку на выбранный пакет в Safari и начни вход заново. ReelseeX не запрашивает номер или код Telegram.</p>
+        <input id="sbp-entry-link" type="url" aria-label="Ссылка на выбранный пакет" readonly>
+        <button id="sbp-entry-copy" class="outline" type="button">Скопировать ссылку с выбором</button>
+      </details>
+      <a class="quiet" href="/web-studio/package-terms">Условия пакетов</a>
+    </section>
     <section class="intro">
       <div><p class="eyebrow">REELSEEX / WEB STUDIO</p><h1>Студия видео<br>и изображений</h1>
       <p>Выбери стиль или опиши свою идею. Сравни цены без регистрации. После входа получишь точный расчёт.</p>

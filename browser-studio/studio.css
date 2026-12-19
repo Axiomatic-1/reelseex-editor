@@ -179,3 +179,28 @@ html {scroll-padding-top:88px}
 
 @media(max-width:1180px){.topbar .shortcuts{display:none}}
 @media(max-width:720px){.wallet a.button{flex:1;padding:8px;font-size:14px;line-height:1.15;text-align:center}}
+
+/* Standalone top-up entry: the server catalogue supplies every plan and price. */
+.sbp-entry{max-width:760px;margin:18px auto 28px;padding:clamp(16px,4vw,36px);
+  border:1px solid #465139;border-radius:22px;background:linear-gradient(145deg,#222b20 0%,var(--surface) 48%)}
+.sbp-entry h1{font-size:clamp(2rem,7vw,3.8rem);margin-bottom:10px}
+.sbp-entry>p:not(.eyebrow){color:var(--dim);margin-bottom:12px}
+.sbp-entry-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.sbp-entry-plan{min-height:84px;display:grid;align-content:center;gap:2px;text-align:left;color:var(--text);
+  background:var(--back);border:1px solid #4b5845;border-radius:13px;padding:10px 12px}
+.sbp-entry-plan strong{font-size:1.04rem}.sbp-entry-plan small{color:var(--dim)}
+.sbp-entry-plan[aria-pressed=true]{border:2px solid var(--lime);padding:9px 11px;background:#29351f}
+.sbp-entry-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sbp-entry details{margin:10px 0;color:var(--dim)}.sbp-entry summary{cursor:pointer;min-height:44px;padding:10px 0}
+.sbp-entry details p{margin:0 0 8px}.sbp-entry details button{margin-top:8px}
+.sbp-entry>a{display:inline-flex;min-height:44px;align-items:center;text-decoration:underline;text-underline-offset:.2em}
+#sbp-entry-status:empty{display:none}
+@media(max-width:640px){
+ .sbp-entry-plans{grid-template-columns:1fr}
+ .sbp-entry-plan{grid-template-columns:minmax(0,1fr) auto;align-content:center;min-height:52px;align-items:center}
+ .sbp-entry-actions button{width:100%}
+}
+
+.sbp-entry-on .wallet,.sbp-entry-on .topbar .shortcuts,.sbp-entry-on #all-sections,
+.sbp-entry-on main>:not(.sbp-entry){display:none}
+.sbp-entry-on footer a[href$="package-terms"]{display:none}
