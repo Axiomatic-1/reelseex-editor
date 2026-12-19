@@ -93,7 +93,10 @@ async function auth(provider, intent, returnToComposer=false, resumeTopup=false,
     location.assign(redirect.url);
   } catch(e) {
     if($("login-dialog").open)$("login-status").textContent=e.message;
-    else if(planTopup && !telegramMiniApp)$("sbp-entry-status").textContent=e.message;
+    else if(planTopup && canShowPlanEntry()){
+      $("sbp-entry-status").textContent=e.message;
+      if(telegramMiniApp)$("sbp-entry-help").open=true;
+    }
     else if(resumeTopup && $("topup-dialog").open)topupStatus(e.message);
     else project(e.message);
   }
@@ -704,45 +707,108 @@ function requestTopup(){
 function planEntryPath(id) {
   return planPath+(id ? "?package="+encodeURIComponent(id) : "")+"#sbp-entry";
 }
+const planStory={
+  "v1-250":["Старт","Первый ролик и пробы"],
+  "v1-600":["Ритм","Для регулярных публикаций"],
+  "v1-1250":["Студия","Для серии роликов"]
+};
+const planRubles = new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",minimumFractionDigits:0});
+function planCard(plan,selected,onChoose) {
+  const [name,benefit]=Object.hasOwn(planStory,plan.id) ? planStory[plan.id] : ["Пакет","Для проектов ReelseeX"];
+  const ctrl=button("",onChoose,"sbp-entry-plan");
+  ctrl.dataset.tier=plan.id;
+  ctrl.setAttribute("aria-pressed",String(plan===selected));
+  const price=node("strong",planRubles.format(plan.kopecks/100),"sbp-plan-price");
+  const pick=node("span",plan===selected ? "✓" : "","sbp-plan-pick");
+  pick.setAttribute("aria-hidden","true");
+  ctrl.append(node("span",name,"sbp-plan-name"),price,node("span",packageLabel(plan),"sbp-plan-credits"),
+    node("span",benefit,"sbp-plan-benefit"),pick);
+  const examples=node("span",undefined,"sbp-plan-examples");
+  const samples=Array.isArray(plan.examples) ? plan.examples : [];
+  for(const [prefix,suffix] of [["Happy Wan · 5 с, 1080p","× Happy Wan (5 с, 1080p)"],
+                                ["Suno V6 · запуск, две версии","× Suno V6 (по 2 версии)"]]){
+    const sample=samples.find(row=>row.label?.startsWith(prefix));
+    if(!Number.isInteger(sample?.count) || sample.count<=0)continue;
+    if(examples.children.length)examples.append(node("span","или","or"));
+    examples.append(node("span",sample.count+" "+suffix));
+  }
+  if(examples.children.length)ctrl.append(examples);
+  return ctrl;
+}
+
+let planAuthBusy=false;
 function renderPlanEntry(message="", initializing=false) {
   const panel=$("sbp-entry"), actions=$("sbp-entry-actions"), status=$("sbp-entry-status");
   panel.hidden=!canShowPlanEntry();
   document.body.classList.toggle("sbp-entry-on",!panel.hidden);
   if(panel.hidden)return;
   const browserOnly=telegramMiniApp || isTelegramSurface();
-  $("sbp-browser-notice").hidden=!browserOnly;
   const plans=state.monthlyPlans.filter(plan=>planId(plan.id));
   const selected=plans.find(plan=>plan.id===selectedPlan);
   status.textContent=message || (selectedPlan && !selected ? "Пакет больше недоступен. Выбери другой."
     : !plans.length ? "Пакеты сейчас недоступны. Обнови страницу чуть позже." : "");
-  const cards=$("sbp-entry-plans");
-  cards.replaceChildren(...plans.map(plan=>{
-    const ctrl=button("",()=>{
-      selectedPlan=plan.id;
-      history.replaceState(null,"",planEntryPath(selectedPlan));
-      renderPlanEntry("",initializing);
-      const next=browserOnly ? $("sbp-browser-copy") : $("sbp-entry-continue");
-      (next || cards.querySelector('[aria-pressed="true"]'))?.focus({preventScroll:true});
-    },"sbp-entry-plan");
-    ctrl.setAttribute("aria-pressed",String(plan===selected));
-    ctrl.append(node("strong",packageLabel(plan)),node("small",rubles.format(plan.kopecks/100)));
-    return ctrl;
-  }));
+  const cards=$("sbp-entry-plans"), help=$("sbp-entry-help"), hint=$("sbp-entry-hint");
+  cards.replaceChildren(...plans.map(plan=>planCard(plan,selected,()=>{
+    if(planAuthBusy)return;
+    const prev=selectedPlan;
+    selectedPlan=plan.id;
+    history.replaceState(null,"",planEntryPath(selectedPlan));
+    if(prev!==selectedPlan){
+      help.open=false;
+      $("sbp-entry-copy-status").textContent="";
+    }
+    renderPlanEntry("",initializing);
+    const next=$("sbp-entry-continue");
+    (next || cards.querySelector('[aria-pressed="true"]'))?.focus({preventScroll:true});
+    if(next && next.getBoundingClientRect().bottom>window.innerHeight)next.scrollIntoView({block:"nearest"});
+  })));
   actions.replaceChildren();
-  $("sbp-entry-help").hidden=browserOnly || !selected || Boolean(state.account?.telegram);
-  $("sbp-browser-transfer").hidden=!browserOnly || !selected;
+  $("sbp-entry-next").hidden=!selected;
+  help.hidden=!selected || (!browserOnly && Boolean(state.account?.telegram));
+  hint.hidden=true;
   if(!selected)return;
-  const shareUrl=new URL(planEntryPath(selected.id),location.origin).href;
-  $("sbp-entry-link").value=$("sbp-browser-link").value=shareUrl;
-  if(browserOnly || initializing)return;
+  const title=Object.hasOwn(planStory,selected.id) ? planStory[selected.id][0] : "Пакет";
+  $("sbp-entry-selection").textContent=title+" · "+packageLabel(selected)+" · "+planRubles.format(selected.kopecks/100);
+  $("sbp-entry-help-text").textContent=browserOnly ?
+    "Нажми значок компаса или «Открыть в Safari» в меню Telegram. В Safari нажми «Войти через Telegram». Если пакет не перенёсся, используй ссылку ниже." :
+    "На официальном экране Telegram попробуй «Войти по номеру телефона». ReelseeX не запрашивает номер или код.";
+  $("sbp-entry-copy").hidden=!browserOnly;
+  if(initializing)return;
+  if(browserOnly){
+    hint.hidden=false;
+    hint.textContent=state.account?.telegram ?
+      "Вход выполнен. Для оплаты открой Safari или другой браузер. Пакет можно перенести без входа." :
+      "Для входа из Telegram понадобится Safari. Пакет сохранится в ссылке.";
+    if(state.account?.telegram){
+      help.querySelector("summary").textContent="Как открыть тот же пакет в Safari?";
+      help.open=true;
+      return;
+    }
+  }
+  help.querySelector("summary").textContent="Не получается войти через Telegram?";
   const action=(provider,intent)=>async e=>{
     restrictTelegram();
-    if(telegramMiniApp)return;
+    if(!canShowPlanEntry() || planAuthBusy)return;
     const ctrl=e.currentTarget;
+    planAuthBusy=true;
     ctrl.disabled=true;
-    try{await auth(provider,intent,false,false,selected.id);}finally{ctrl.disabled=false;}
+    try{
+      if(browserOnly || isTelegramSurface()){
+        // A live probe of Telegram's official in-app OAuth returned "Bot domain invalid".
+        // Do not reopen that broken path or try to force an external browser from the webview.
+        status.textContent="Пакет сохранён. Чтобы войти через Telegram, открой этот экран в Safari.";
+        help.querySelector("summary").textContent="Как открыть тот же пакет в Safari?";
+        help.open=true;
+        help.querySelector("summary").focus();
+        return;
+      }
+      await auth(provider,intent,false,false,selected.id);
+    }finally{
+      planAuthBusy=false;
+      ctrl.disabled=false;
+    }
   };
-  const main=state.account?.telegram ? button("Продолжить к оплате",()=>{
+  const main=!browserOnly && state.account?.telegram ? button("Продолжить к оплате",()=>{
     restrictTelegram();
     if(!telegramMiniApp)return openTopup(undefined,selected.id);
   },"button primary") : button(state.account ? "Привязать Telegram" : "Войти через Telegram",
@@ -753,19 +819,18 @@ function renderPlanEntry(message="", initializing=false) {
     if(!status.textContent)status.textContent="Вход через Telegram сейчас недоступен.";
   }
   actions.append(main);
-  if(!state.account && state.auth.google)actions.append(button("Войти через Google",action("google","login")));
+  if(!browserOnly && !state.account && state.auth.google)actions.append(button("Войти через Google",action("google","login")));
 }
-async function copyPlanLink(field){
+$("sbp-entry-copy").onclick=async()=>{
+  if(!canShowPlanEntry() || !state.monthlyPlans.some(plan=>plan.id===selectedPlan))return;
+  const status=$("sbp-entry-copy-status");
   try{
-    await navigator.clipboard.writeText(field.value);
-    $("sbp-entry-status").textContent="Ссылка скопирована. Открой её в Safari, чтобы сохранить выбор.";
+    await navigator.clipboard.writeText(new URL(planEntryPath(selectedPlan),location.origin).href);
+    status.textContent="Ссылка скопирована. Вставь её в Safari, чтобы открыть тот же пакет.";
   }catch{
-    field.focus();field.select();
-    $("sbp-entry-status").textContent="Скопируй выделенную ссылку и открой её в Safari.";
+    status.textContent="Не удалось скопировать ссылку. Используй «Открыть в Safari» в меню Telegram.";
   }
-}
-$("sbp-entry-copy").onclick=()=>copyPlanLink($("sbp-entry-link"));
-$("sbp-browser-copy").onclick=()=>copyPlanLink($("sbp-browser-link"));
+};
 function restrictTelegram(){
   if(isMiniApp()){
     knownMiniApp=true;
@@ -926,7 +991,7 @@ function clearMusicAccount() { musicPanel.reset(); }
   const outcome=new URLSearchParams(location.search).get("auth");
   if(outcome){
     const draft=takeAuthDraft();
-    if(planId(draft?.planTopup) && !telegramMiniApp){
+    if(planId(draft?.planTopup) && !knownMiniApp && !isMiniApp()){
       planEntry=true;
       selectedPlan=draft.planTopup;
       history.replaceState(null,"",planEntryPath(selectedPlan));

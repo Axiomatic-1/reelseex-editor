@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
-  <link rel="stylesheet" href="/web-studio/static/studio.css?v=sbp-browser2">
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=sbp-pricing3">
   <script src="/web-studio/music/panel.js?v=rx11" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
-  <script src="/web-studio/static/studio.js?v=sbp-browser2" defer></script>
+  <script src="/web-studio/static/studio.js?v=sbp-pricing3" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
@@ -24,25 +24,27 @@
   </dialog>
   <main>
     <section id="sbp-entry" class="sbp-entry" aria-labelledby="sbp-entry-title" hidden>
-      <p class="eyebrow">REELSEEX / ПОПОЛНЕНИЕ СБП</p>
-      <h1 id="sbp-entry-title">Выбери пакет</h1>
-      <p>Кредиты для ReelseeX на 30 дней. Продление вручную, без автосписаний.</p>
-      <p id="sbp-browser-notice" class="notice" hidden>Ты открыл сайт в браузере Telegram. Выбери пакет здесь, а для входа и оплаты скопируй ссылку и открой её в Safari или другом браузере.</p>
-      <div id="sbp-entry-plans" class="sbp-entry-plans" aria-label="Пакеты кредитов"></div>
-      <p id="sbp-entry-status" class="quiet" role="status">Загружаем пакеты…</p>
-      <div id="sbp-entry-actions" class="sbp-entry-actions"></div>
-      <div id="sbp-browser-transfer" hidden>
-        <label for="sbp-browser-link">Ссылка с выбранным пакетом</label>
-        <input id="sbp-browser-link" type="url" readonly>
-        <button id="sbp-browser-copy" class="button primary full" type="button">Скопировать ссылку для Safari</button>
+      <div class="sbp-entry-head">
+        <p class="eyebrow">REELSEEX STUDIO / ПОПОЛНЕНИЕ СБП</p>
+        <h1 id="sbp-entry-title">Выбери пакет</h1>
+        <p class="sbp-entry-intro">Кредиты для видео и музыки в ReelseeX.</p>
+        <p class="sbp-entry-terms">30 дней <span aria-hidden="true">·</span> Без автосписаний</p>
       </div>
-      <details id="sbp-entry-help" hidden>
-        <summary>Не получается войти через Telegram?</summary>
-        <p>На официальном экране Telegram попробуй вариант входа по номеру. Если кнопка там не реагирует, открой ссылку на выбранный пакет в Safari и начни вход заново. ReelseeX не запрашивает номер или код Telegram.</p>
-        <input id="sbp-entry-link" type="url" aria-label="Ссылка на выбранный пакет" readonly>
-        <button id="sbp-entry-copy" class="outline" type="button">Скопировать ссылку с выбором</button>
-      </details>
-      <a class="quiet" href="/web-studio/package-terms">Условия пакетов</a>
+      <div id="sbp-entry-plans" class="sbp-entry-plans" role="group" aria-label="Пакеты кредитов"></div>
+      <p class="sbp-entry-examples-note">Примеры на выбор, не суммируются. Расход зависит от настроек.</p>
+      <div id="sbp-entry-next" class="sbp-entry-next" hidden>
+        <p id="sbp-entry-selection" class="sbp-entry-selection" aria-live="polite"></p>
+        <div id="sbp-entry-actions" class="sbp-entry-actions"></div>
+        <p id="sbp-entry-hint" class="sbp-entry-hint" hidden></p>
+        <details id="sbp-entry-help" hidden>
+          <summary>Не получается войти через Telegram?</summary>
+          <p id="sbp-entry-help-text"></p>
+          <button id="sbp-entry-copy" class="outline" type="button">Скопировать ссылку с выбором</button>
+          <p id="sbp-entry-copy-status" role="status"></p>
+        </details>
+      </div>
+      <p id="sbp-entry-status" class="quiet" role="status">Загружаем пакеты…</p>
+      <a class="sbp-entry-rules quiet" href="/web-studio/package-terms">Условия пакетов</a>
     </section>
     <section class="intro">
       <div><p class="eyebrow">REELSEEX / WEB STUDIO</p><h1>Студия видео<br>и изображений</h1>
