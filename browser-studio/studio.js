@@ -8,19 +8,26 @@ let selection = {};
 let topupReturn = null;
 const query = new URLSearchParams(location.search);
 const planId = value => typeof value === "string" && /^[a-z0-9-]{1,48}$/.test(value) ? value : null;
-let planEntry = query.get("payment") === "sbp";
+const planPath = root+"sbp";
+let planEntry = [planPath, planPath+"/"].includes(location.pathname) || query.get("payment") === "sbp";
 let selectedPlan = planEntry ? planId(query.get("package")) : null;
-const isTelegramSurface = () => /(?:^|[#&?])tgWebApp(?:Data|Platform|Version)=/.test(location.hash + location.search) ||
-  Boolean(window.Telegram?.WebApp?.initData || window.TelegramWebviewProxy ||
-    typeof window.external?.notify === "function");
+const isMiniApp = () => /(?:^|[#&?])tgWebApp(?:Data|Platform|Version)=/.test(location.hash + location.search) ||
+  Boolean(window.Telegram?.WebApp?.initData);
+const isTelegramSurface = () => isMiniApp() ||
+  Boolean(window.TelegramWebviewProxy || typeof window.external?.notify === "function");
+// Telegram iOS also injects TelegramWebviewProxy into its ordinary link browser.
+let knownMiniApp = isMiniApp();
+const canShowPlanEntry = () => planEntry && !knownMiniApp && !isMiniApp();
 let telegramMiniApp = isTelegramSurface();
 try {
+  if(knownMiniApp)sessionStorage.setItem("reelseex-direct-mini-app","1");
+  else knownMiniApp=sessionStorage.getItem("reelseex-direct-mini-app")==="1";
   if(telegramMiniApp)sessionStorage.setItem("reelseex-telegram-mini-app","1");
   else telegramMiniApp=sessionStorage.getItem("reelseex-telegram-mini-app")==="1";
   selection = JSON.parse(sessionStorage.getItem("reelseex-studio-selection") || "{}");
   topupReturn = sessionStorage.getItem("reelseex-topup-return");
 } catch {}
-if(planEntry && !telegramMiniApp){
+if(canShowPlanEntry()){
   document.body.classList.add("sbp-entry-on");
   $("sbp-entry").hidden=false;
 }
@@ -695,13 +702,15 @@ function requestTopup(){
   return openTopup();
 }
 function planEntryPath(id) {
-  return root+"?payment=sbp"+(id ? "&package="+encodeURIComponent(id) : "")+"#sbp-entry";
+  return planPath+(id ? "?package="+encodeURIComponent(id) : "")+"#sbp-entry";
 }
-function renderPlanEntry(message="") {
+function renderPlanEntry(message="", initializing=false) {
   const panel=$("sbp-entry"), actions=$("sbp-entry-actions"), status=$("sbp-entry-status");
-  panel.hidden=!planEntry || telegramMiniApp;
+  panel.hidden=!canShowPlanEntry();
   document.body.classList.toggle("sbp-entry-on",!panel.hidden);
   if(panel.hidden)return;
+  const browserOnly=telegramMiniApp || isTelegramSurface();
+  $("sbp-browser-notice").hidden=!browserOnly;
   const plans=state.monthlyPlans.filter(plan=>planId(plan.id));
   const selected=plans.find(plan=>plan.id===selectedPlan);
   status.textContent=message || (selectedPlan && !selected ? "Пакет больше недоступен. Выбери другой."
@@ -711,17 +720,21 @@ function renderPlanEntry(message="") {
     const ctrl=button("",()=>{
       selectedPlan=plan.id;
       history.replaceState(null,"",planEntryPath(selectedPlan));
-      renderPlanEntry();
-      $("sbp-entry-continue")?.focus({preventScroll:true});
+      renderPlanEntry("",initializing);
+      const next=browserOnly ? $("sbp-browser-copy") : $("sbp-entry-continue");
+      (next || cards.querySelector('[aria-pressed="true"]'))?.focus({preventScroll:true});
     },"sbp-entry-plan");
     ctrl.setAttribute("aria-pressed",String(plan===selected));
     ctrl.append(node("strong",packageLabel(plan)),node("small",rubles.format(plan.kopecks/100)));
     return ctrl;
   }));
   actions.replaceChildren();
-  $("sbp-entry-help").hidden=!selected || Boolean(state.account?.telegram);
+  $("sbp-entry-help").hidden=browserOnly || !selected || Boolean(state.account?.telegram);
+  $("sbp-browser-transfer").hidden=!browserOnly || !selected;
   if(!selected)return;
-  $("sbp-entry-link").value=new URL(planEntryPath(selected.id),location.origin).href;
+  const shareUrl=new URL(planEntryPath(selected.id),location.origin).href;
+  $("sbp-entry-link").value=$("sbp-browser-link").value=shareUrl;
+  if(browserOnly || initializing)return;
   const action=(provider,intent)=>async e=>{
     restrictTelegram();
     if(telegramMiniApp)return;
@@ -742,8 +755,7 @@ function renderPlanEntry(message="") {
   actions.append(main);
   if(!state.account && state.auth.google)actions.append(button("Войти через Google",action("google","login")));
 }
-$("sbp-entry-copy").onclick=async()=>{
-  const field=$("sbp-entry-link");
+async function copyPlanLink(field){
   try{
     await navigator.clipboard.writeText(field.value);
     $("sbp-entry-status").textContent="Ссылка скопирована. Открой её в Safari, чтобы сохранить выбор.";
@@ -751,9 +763,19 @@ $("sbp-entry-copy").onclick=async()=>{
     field.focus();field.select();
     $("sbp-entry-status").textContent="Скопируй выделенную ссылку и открой её в Safari.";
   }
-};
+}
+$("sbp-entry-copy").onclick=()=>copyPlanLink($("sbp-entry-link"));
+$("sbp-browser-copy").onclick=()=>copyPlanLink($("sbp-browser-link"));
 function restrictTelegram(){
-  if(telegramMiniApp || !isTelegramSurface())return;
+  if(isMiniApp()){
+    knownMiniApp=true;
+    try {sessionStorage.setItem("reelseex-direct-mini-app","1");} catch {}
+  }
+  if(telegramMiniApp){
+    if(knownMiniApp)renderPlanEntry();
+    return;
+  }
+  if(!isTelegramSurface())return;
   telegramMiniApp=true;
   try {sessionStorage.setItem("reelseex-telegram-mini-app","1");} catch {}
   $("topup-dialog").close();
@@ -868,7 +890,13 @@ const musicPanel = window.mountMusicPanel($("music"), {
 function clearMusicAccount() { musicPanel.reset(); }
 
 (async()=>{
-  const results=await Promise.allSettled([api("catalog"),api("auth/status"),api("account"),api("music/catalog")]);
+  const catalogue=api("catalog");
+  if(canShowPlanEntry())catalogue.then(d=>{
+    state.monthlyPlans=d.monthly_plans || [];
+    renderPlanEntry("",true);
+    requestAnimationFrame(()=>$("sbp-entry").scrollIntoView());
+  },()=>renderPlanEntry());
+  const results=await Promise.allSettled([catalogue,api("auth/status"),api("account"),api("music/catalog")]);
   if(results[0].status==="fulfilled"){
     const d=results[0].value; state.models=d.models;state.enabled=d.generation_enabled;state.uploadLimits=d.upload_limits;
     $("availability").hidden=state.enabled;
@@ -919,7 +947,7 @@ function clearMusicAccount() { musicPanel.reset(); }
       "Сессия не открылась. Войди снова, чтобы добавить файлы.");
     else {showLogin();$("login-status").textContent=outcome==="cancelled"?"Вход отменён.":"Вход или привязка не подтверждены. Попробуй снова.";}
   }
-  if(planEntry && !telegramMiniApp){
+  if(canShowPlanEntry()){
     renderPlanEntry();
     requestAnimationFrame(()=>$("sbp-entry").scrollIntoView());
     return;

@@ -204,3 +204,7 @@ html {scroll-padding-top:88px}
 .sbp-entry-on .wallet,.sbp-entry-on .topbar .shortcuts,.sbp-entry-on #all-sections,
 .sbp-entry-on main>:not(.sbp-entry){display:none}
 .sbp-entry-on footer a[href$="package-terms"]{display:none}
+
+.sbp-entry #sbp-browser-notice{margin:12px 0;padding:10px 12px;border:1px solid #495638;
+  border-radius:12px;background:#28321f;color:#edf3e9;font-size:.88rem}
+#sbp-browser-transfer{margin:8px 0}#sbp-browser-transfer button{margin-top:8px}
