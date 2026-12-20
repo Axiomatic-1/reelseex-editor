@@ -355,6 +355,7 @@ function renderTopup(data, preferred=null) {
 
 function renderSbp(area,data,preferred) {
   area.append(node("h3","СБП через ЮKassa"));
+  if(state.account?.name)area.append(node("p","Пополнение кабинета: "+state.account.name,"quiet"));
   const plans=data.monthly_plans || [];
   const packs=plans.length ? plans : data.sbp;
   if(plans.length){
@@ -737,11 +738,43 @@ function planCard(plan,selected,onChoose) {
 }
 
 let planAuthBusy=false;
+let cabinetHandoff=null;
+function browserContinuation(plan, actions, hint, status){
+  hint.hidden=false;
+  hint.textContent="Ты уже в своём кабинете. Нажми и удерживай кнопку ниже и выбери открытие в Safari или другом внешнем браузере. Вход и пакет сохранятся.";
+  // The target stays in memory/this anchor only. It never replaces the source
+  // page URL and is not copied to the clipboard or analytics.
+  const holder=node("span","Готовим переход…","quiet");
+  actions.append(holder);
+  if(!cabinetHandoff || cabinetHandoff.plan!==plan || cabinetHandoff.until<Date.now()){
+    cabinetHandoff={plan,until:Date.now()+100000,promise:api("auth/cabinet/transfer",{method:"POST",json:{plan}})};
+  }
+  const pending=cabinetHandoff;
+  pending.promise.then(({url})=>{
+    if(!holder.isConnected || pending!==cabinetHandoff)return;
+    const dest=new URL(url);
+    if(dest.origin!==location.origin || dest.pathname!==root+"cabinet" || !/^#x=[A-Za-z0-9_-]{43}$/.test(dest.hash))throw Error();
+    const a=node("a","Продолжить в браузере","button primary");
+    a.href=dest.href;a.rel="noopener noreferrer";a.id="sbp-entry-continue";
+    holder.replaceWith(a);
+    setTimeout(()=>{if(a.isConnected && cabinetHandoff===pending){
+      cabinetHandoff=null;
+      a.replaceWith(button("Обновить переход",()=>renderPlanEntry(),"button primary"));
+    }},Math.max(0,pending.until-Date.now()));
+  }).catch(()=>{if(holder.isConnected){cabinetHandoff=null;
+    status.textContent="Не удалось подготовить переход.";
+    holder.replaceWith(button("Повторить",()=>renderPlanEntry()));
+  }});
+}
 function renderPlanEntry(message="", initializing=false) {
   const panel=$("sbp-entry"), actions=$("sbp-entry-actions"), status=$("sbp-entry-status");
   panel.hidden=!canShowPlanEntry();
   document.body.classList.toggle("sbp-entry-on",!panel.hidden);
   if(panel.hidden)return;
+  const ownerLabel=$("sbp-entry-owner");
+  if(ownerLabel)ownerLabel.textContent=state.account?.telegram ?
+    "Кабинет · "+(state.account.name || "ReelseeX")+" · "+money(state.account.total_credits ?? state.account.credits) :
+    "ReelseeX / Пополнение СБП";
   const browserOnly=telegramMiniApp || isTelegramSurface();
   const plans=state.monthlyPlans.filter(plan=>planId(plan.id));
   const selected=plans.find(plan=>plan.id===selectedPlan);
@@ -768,12 +801,17 @@ function renderPlanEntry(message="", initializing=false) {
   hint.hidden=true;
   if(!selected)return;
   const title=Object.hasOwn(planStory,selected.id) ? planStory[selected.id][0] : "Пакет";
-  $("sbp-entry-selection").textContent=title+" · "+packageLabel(selected)+" · "+planRubles.format(selected.kopecks/100);
+  $("sbp-entry-selection").textContent=(state.account?.name ? state.account.name+" · " : "")+title+" · "+packageLabel(selected)+" · "+planRubles.format(selected.kopecks/100);
   $("sbp-entry-help-text").textContent=browserOnly ?
     "Нажми значок компаса или «Открыть в Safari» в меню Telegram. В Safari нажми «Войти через Telegram». Если пакет не перенёсся, используй ссылку ниже." :
     "На официальном экране Telegram попробуй «Войти по номеру телефона». ReelseeX не запрашивает номер или код.";
   $("sbp-entry-copy").hidden=!browserOnly;
   if(initializing)return;
+  if(browserOnly && state.account?.cabinet_transfer && !isMiniApp()){
+    help.hidden=true;
+    browserContinuation(selected.id,actions,hint,status);
+    return;
+  }
   if(browserOnly){
     hint.hidden=false;
     hint.textContent=state.account?.telegram ?
