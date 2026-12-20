@@ -65,7 +65,7 @@ async function api(path, options={}) {
   return reply.json();
 }
 
-let wantsTopup=false;
+let wantsTopup=false, resumeAudioSong=false;
 function showLogin() {
   if($("topup-dialog").open)$("topup-dialog").close();
   const labels={telegram:"Telegram",google:"Google"};
@@ -91,7 +91,7 @@ async function auth(provider, intent, returnToComposer=false, resumeTopup=false,
       sessionStorage.setItem(draftKey, JSON.stringify(planTopup ? {
         planTopup, expires:Date.now()+10*60*1000
       } : {
-        topup:wantsTopup || resumeTopup, prompt:$("prompt").value, expires:Date.now()+15*60*1000,
+        audioSong:resumeAudioSong, topup:wantsTopup || resumeTopup, prompt:$("prompt").value, expires:Date.now()+15*60*1000,
         profile:!returnToComposer && (intent==="link" || location.hash==="#profile"), hadFiles:Boolean($("refs").files.length)
       }));
     } catch {}
@@ -993,7 +993,7 @@ function restrictTelegram(){
 window.addEventListener("hashchange",restrictTelegram);
 window.addEventListener("pageshow",restrictTelegram);
 $("quick-topup").onclick=requestTopup;
-$("login-dialog").addEventListener("close",()=>{wantsTopup=false;});
+$("login-dialog").addEventListener("close",()=>{wantsTopup=false;resumeAudioSong=false;});
 $("all-sections").onclick=()=>{
   const dialog=$("sections"), list=$("section-list");
   list.replaceChildren();
@@ -1088,11 +1088,21 @@ $("filters").onclick=e=>{
 };
 
 const musicPanel = window.mountMusicPanel($("music"), {
-  api, signedIn: () => Boolean(state.account), onSignIn: showLogin,
+  api, signedIn: () => Boolean(state.account), onSignIn: song=>{resumeAudioSong=song;showLogin();},
+  balance:()=>state.account?.credits, onBalance:()=>$("profile").scrollIntoView(),
   onPaid: async () => {state.account=await api("account");renderAccount();},
   trackURL: path => root+path,
 });
 function clearMusicAccount() { musicPanel.reset(); }
+function openAudioSong() {
+  musicPanel.startSong();
+  $("music").scrollIntoView();
+}
+$("song-link").onclick=event=>{
+  event.preventDefault();
+  history.replaceState(null,"",location.pathname+location.search+"#audio-song");
+  openAudioSong();
+};
 
 (async()=>{
   const checkoutEntry=canShowPlanEntry();
@@ -1127,7 +1137,10 @@ function clearMusicAccount() { musicPanel.reset(); }
   if(results[2].status==="fulfilled")state.account=results[2].value;
   renderAccount();
   if(!checkoutEntry){
-    if(results[3].status==="fulfilled")musicPanel.catalog(results[3].value);
+    if(results[3].status==="fulfilled"){
+      musicPanel.catalog(results[3].value);
+      $("song-link").hidden=!window.musicSongTool(results[3].value);
+    }
     else $("music-tools").textContent="Каталог звука сейчас недоступен.";
     void musicPanel.history();
   }
@@ -1154,9 +1167,9 @@ function clearMusicAccount() { musicPanel.reset(); }
       draft.profile=true;
       requestTopup();
     }
-    const target=draft?.profile ? "profile" : "composer";
+    const target=draft?.audioSong ? "audio-song" : draft?.profile ? "profile" : "composer";
     history.replaceState(null,"",location.pathname+"#"+target);
-    requestAnimationFrame(()=>$(target).scrollIntoView());
+    requestAnimationFrame(()=>target==="audio-song"?openAudioSong():$(target).scrollIntoView());
     if(outcome==="ok")project(state.account ? "Вход подтверждён."+(draft?.hadFiles?" Выбери файлы заново.":"") :
       "Сессия не открылась. Войди снова, чтобы добавить файлы.");
     else {showLogin();$("login-status").textContent=outcome==="cancelled"?"Вход отменён.":"Вход или привязка не подтверждены. Попробуй снова.";}
@@ -1166,6 +1179,7 @@ function clearMusicAccount() { musicPanel.reset(); }
     requestAnimationFrame(()=>$("sbp-entry").scrollIntoView());
     return;
   }
+  if(!outcome && location.hash==="#audio-song")requestAnimationFrame(openAudioSong);
   if(!outcome && location.hash==="#profile")requestAnimationFrame(()=>$("profile").scrollIntoView());
   if(!telegramMiniApp && topupReturn && /^[\da-f-]{36}$/.test(topupReturn)){
     if(state.account?.telegram)await openTopup(topupReturn);

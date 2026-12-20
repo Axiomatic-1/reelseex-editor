@@ -129,7 +129,6 @@ footer {gap:12px;flex-wrap:wrap}
 .music-history-head h3 {font-size:1rem}
 .music-history-item {border-top:1px solid var(--line);padding:10px 0}
 .music-history-item p {margin:0 0 5px}
-.music-tracks {display:flex;flex-wrap:wrap;gap:5px}
 .music-tracks a {color:var(--lime)}
 
 .own-media-panel {padding:clamp(16px,4vw,36px); border:1px solid var(--line); border-radius:20px; margin-block:24px}
@@ -254,3 +253,25 @@ html {scroll-padding-top:88px}
 .sbp-before-packages h1{font-size:clamp(1.65rem,6vw,2.2rem);line-height:1.15}
 .sbp-before-packages strong{color:#dcff94}
 .sbp-before-packages #sbp-embedded-status:empty{display:none}
+
+/* Private audio order form and history. */
+.music-panel {overflow-wrap:anywhere}
+.music-panel .button {max-width:100%;min-height:44px;white-space:normal}
+.music-panel .music-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.music-panel .music-actions .button {padding:8px 11px;font-size:.88rem}
+.music-panel .music-actions [aria-pressed=true] {color:var(--back);background:var(--lime)}
+.music-panel audio {width:100%;max-width:100%;height:44px;margin-block:6px}
+.music-panel summary {padding-block:10px;font-weight:600;cursor:pointer}
+#music-presets:not(:empty) {margin-bottom:8px}
+#music-preview {padding-top:8px}
+#music-filename {min-width:0;flex:1}
+#music-current-tool,#music-audio-hint,#music-consent {margin:6px 0}
+#music-input-status {margin:0;color:var(--lime)}
+#music-input-status:not(:empty) {margin-block:8px}
+#music-fields:disabled {opacity:.7}
+#music-confirm {background:var(--back);border-radius:14px;padding:14px;max-width:580px;scroll-margin-bottom:24px}
+#music-confirm strong {color:var(--lime)}
+#music-confirm p {margin:6px 0}
+#music-catalog-details {margin-top:12px}
+.music-tracks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;margin-block:8px}
+.music-track .music-actions {justify-content:space-between}

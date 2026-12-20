@@ -464,7 +464,8 @@
     if (p === "promo" && !DEMO) return {tab:"profile",card:{type:"promo"}};
     if (p === "anime" || p === "color") return {tab:"montage",card:{type:p}};
     if (!DEMO && /^media-[a-z0-9.-]+$/.test(p)) return {tab:"montage",card:{type:"media", tool:p.slice(6)}};
-    if (p === "audio" && !DEMO) return {tab:"sounds",card:{type:"audio"}};
+    if (p === "audio-song" && !DEMO) return {tab:"studio-home",card:{type:"audio",tool:"audio-song"}};
+    if (p === "audio" && !DEMO) return {tab:"studio-home",card:{type:"audio"}};
     if (p === "media" && !DEMO) return {tab:"montage",card:{type:"media"}};
     if (p === "keys" && !DEMO) return {tab:"profile",card:{type:"keys"}};
     if (p === "admin" && S.me && S.me.is_admin && !DEMO) return {tab:"profile",card:{type:"admin"}};
@@ -567,8 +568,9 @@
         }):null,
         loadMotionCatalog().then(tools=>{for(const t of tools||[])card(edit,t.name,"montage","media",{tool:t.id});}),
         api("/music/catalog").then(data=>{
+          if(window.musicSongTool?.(data))card(sound,"Песня из аудио","studio-home","audio",{tool:"audio-song"});
           if(data.available)for(const t of [...data.tools,...(data.audio_tools||[])])
-            card(sound,t.name,"sounds","audio",{tool:t.id});
+            card(sound,t.name,"studio-home","audio",{tool:t.id});
         })
       ]).then(results=>{
         if(results.some(r=>r.status==="rejected"))loading.textContent="Часть инструментов не загрузилась. Открой меню ещё раз.";
@@ -609,13 +611,14 @@
       h("div",{class:"studio-rows"},[
         !DEMO && S.me.mini_studio_enabled ? row("generation","Студия видео и фото","Выбрать модель и формат",()=>go("generation",{type:"mini-studio"})):null,
         row("montage","Аниме-стили","Посмотреть примеры",()=>go("generation",{type:"anime"})),
+        !DEMO ? row("sounds","Песня из аудио","Два варианта по твоей записи",()=>go("studio-home",{type:"audio",tool:"audio-song"})):null,
         row("sounds","Найти звук","Подборка для Reels",()=>go("sounds"))
       ])
     ]);
   }
   function renderTabbar(bar) {
     bar.textContent = "";
-    const current = TAB_PARENT[S.tab] || S.tab;
+    const current = S.card?.type==="audio" ? "studio-home" : TAB_PARENT[S.tab] || S.tab;
     TABS.forEach(([id, ic, label]) => bar.appendChild(h("button", {class: "tab", "aria-current": current === id ? "page" : null, onclick: () => { haptic(); go(id); }},
       [icon(ic), h("span", {class: "lab"}, [label])])));
   }
@@ -637,7 +640,7 @@
       case "help": return section("Помощь",h("p",null,["Выбери инструмент во «Всех разделах». Проверь цену до запуска. Баланс и операции доступны в профиле. "+(S.me.support || "")]));
       case "past": return renderHistory();
       case "orders": return card.panel ||= studioOrders();
-      case "audio": return (card.panel ||= renderAudioPanel(card.tool));
+      case "audio": return (card.panel ||= renderAudioPanel(card));
       case "media": return card.panel ||= motionPanel(card.tool);
       case "keys": return !DEMO ? (card.panel ||= window.openStudioKeys({
         api, base: () => API, h, section, row, confirm: confirmDialog, toast,
@@ -1974,15 +1977,26 @@
     finally { state.loading = false; if (S.tab === tab && !S.card) render(); }
   }
 
-  function renderAudioPanel(tool) {
+  function renderAudioPanel(card) {
+    const {tool}=card;
     const panel = h("div", {class: "sec mini-music"});
     if (typeof window.mountMusicPanel !== "function") return stateBox("♪", "Инструменты звука не загрузились");
     const musicApi = (path, opts={}) => api("/"+path, {
       method: opts.method, body: opts.json, file: opts.body,
     });
-    const music = window.mountMusicPanel(panel, {api:musicApi, signedIn:()=>Boolean(S.me), onPaid:reloadMe});
+    const music = window.mountMusicPanel(panel, {
+      api:musicApi, signedIn:()=>Boolean(S.me), onPaid:reloadMe, balance:paidCredits, onBalance:openCreditProfile,
+      fetchTrack:async path=>{
+        const reply=await fetch(API+"/"+path,{cache:"no-store",headers:{Authorization:"tma "+tg.initData}});
+        if(!reply.ok || !reply.headers.get("content-type")?.startsWith("audio/"))throw new Error();
+        return reply.blob();
+      }
+    });
+    card.back=card.cleanup=music.cleanup;
     api("/music/catalog").then(data=>{
+      if(S.card!==card)return;
       music.catalog(data);
+      if(tool==="audio-song")return music.startSong();
       const select=panel.querySelector("#music-model");
       if(tool && Array.from(select.options).some(option=>option.value===tool)){
         select.value=tool;select.dispatchEvent(new Event("change"));
@@ -1998,7 +2012,8 @@
     const Z = S.sounds;
     const root = h("div", null, [h("h1", null, ["Звуки из Instagram Reels"])]);
     if (!DEMO) root.prepend(section("Звук", [
-      h("button", {class: "act primary", onclick: () => openCard({type:"audio"})}, ["Музыка, озвучка и перевод"]),
+      h("button", {class: "act primary", onclick: () => openCard({type:"audio",tool:"audio-song"})}, ["Песня из аудио"]),
+      h("button", {class: "act", onclick: () => openCard({type:"audio"})}, ["Музыка, озвучка и перевод"]),
     ]));
     const status = discoveryState("sounds", Z, "/sounds", "Подтверждённых звуков пока нет");
     root.appendChild(discoveryFilter("sounds", Z, "/sounds"));
