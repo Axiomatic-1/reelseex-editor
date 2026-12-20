@@ -15,7 +15,8 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
   const ratio = h("select", {id: "mini-studio-ratio"});
   const duration = h("select", {id: "mini-studio-duration"});
   const audio = h("input", {type: "checkbox", id: "mini-studio-audio"});
-  const prompt = h("textarea", {id: "mini-studio-prompt", rows: 4, maxlength: 10000});
+  const prompt = h("textarea", {id: "mini-studio-prompt", rows: 4, "aria-describedby": "mini-prompt-limit"});
+  const promptHint = h("small", {id: "mini-prompt-limit"});
   const files = h("input", {type: "file", multiple: true, accept: "image/jpeg,image/png,image/webp",
     id: "mini-studio-files"});
   const fileHint = h("small");
@@ -31,7 +32,7 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
   modelField.append(modelHint);
   const form = h("div", {class: "mini-studio-form"}, [modelField, field("Режим", mode),
     field("Качество", resolution), field("Пропорции", ratio), durationField, audioField,
-    field("Описание", prompt), filesField, button]);
+    field("Описание", prompt), promptHint, filesField, button]);
   form.hidden = true;
   panel.append(h("h1", null, ["Студия видео и фото"]), form, info);
   let models = [], limits = {}, closed = false, busy = false, timer;
@@ -53,6 +54,9 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
   function syncMode() {
     const current = rule();
     if (!current) return;
+    const limit = current.provider_prompt_max ?? current.prompt_max ?? 50000;
+    promptHint.textContent = "Studio · до 50 000 символов. Для этой модели · до " +
+      limit.toLocaleString("ru-RU") + " символов.";
     options(resolution, current.resolutions, current.default_resolution);
     options(ratio, current.aspect_ratios, "9:16");
     options(duration, current.durations, current.default_duration);
@@ -108,7 +112,13 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
       if (!draft.pending) {
         const current = rule(), text = prompt.value.trim();
         const refs = [...files.files];
-        if (text.length < 8) throw new Error("Добавь описание от 8 символов.");
+        const length = Array.from(text).length;
+        const max = current.prompt_max ?? 50000;
+        const providerMax = current.provider_prompt_max ?? max;
+        if (length < 8) throw new Error("Добавь описание от 8 символов.");
+        if (length > max) throw new Error("Лимит Studio — " + max.toLocaleString("ru-RU") + " символов. Текст сохранён в поле.");
+        if (length > providerMax) throw new Error(selected().name + " принимает до " +
+          providerMax.toLocaleString("ru-RU") + " символов. Текст сохранён в поле.");
         if (refs.length < current.references.min_files || refs.length > current.references.max_files) {
           throw new Error("Допустимо фото: " + current.references.images.join("–") + ".");
         }

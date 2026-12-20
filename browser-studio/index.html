@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/web-studio/static/studio.css?v=ree64">
   <script src="/web-studio/music/panel.js?v=ree64" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
-  <script src="/web-studio/static/studio.js?v=ree64" defer></script>
+  <script src="/web-studio/static/studio.js?v=ree66" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
@@ -90,7 +90,8 @@
         <p class="eyebrow">НОВЫЙ ПРОЕКТ</p><h2 id="compose-title">Создай свой кадр</h2>
         <form id="form" novalidate>
           <label for="prompt">Описание</label>
-          <textarea id="prompt" rows="4" placeholder="Кто в кадре, что происходит, какой свет и движение?" required minlength="8" maxlength="10000"></textarea>
+          <textarea id="prompt" rows="4" placeholder="Кто в кадре, что происходит, какой свет и движение?" required minlength="8" aria-describedby="prompt-limit"></textarea>
+          <small id="prompt-limit" class="quiet"></small>
           <label for="model">Модель</label><select id="model" aria-describedby="model-hint" required></select>
           <small id="model-hint" class="quiet" hidden></small>
           <label for="mode">Режим</label><select id="mode" required></select>

@@ -229,7 +229,9 @@ function syncMode(useSelection=true) {
   }
   $("refs").value="";
   renderReferences();
-  $("prompt").maxLength=mode.prompt_max;
+  const limit = mode.provider_prompt_max ?? mode.prompt_max ?? 50000;
+  $("prompt-limit").textContent = "Studio · до 50 000 символов. Для этой модели · до " +
+    limit.toLocaleString("ru-RU") + " символов.";
   updateEstimate();
 }
 function syncModel(desired) {
@@ -581,14 +583,18 @@ async function submitProject(event) {
   if(state.busy)return;
   if(!state.account){storeSelection();showLogin();return;}
   const prompt=$("prompt");
-  const length=prompt.value.trim().length;
-  if(length<prompt.minLength || length>prompt.maxLength){
-    project("Добавь описание от "+prompt.minLength+" до "+prompt.maxLength+" символов без пробелов по краям.");
+  const model=currentModel(), mode=currentMode();
+  if(!model || !mode || !model.available){project("Модель недоступна на этом стенде.");return;}
+  const length=Array.from(prompt.value.trim()).length;
+  const max=mode.prompt_max ?? 50000;
+  const providerMax=mode.provider_prompt_max ?? max;
+  if(length<prompt.minLength || length>max || length>providerMax){
+    project(length<prompt.minLength ? "Добавь описание от 8 символов." :
+      length>max ? "Лимит Studio — "+max.toLocaleString("ru-RU")+" символов. Текст сохранён в поле." :
+      model.name+" принимает до "+providerMax.toLocaleString("ru-RU")+" символов. Текст сохранён в поле.");
     prompt.focus();return;
   }
   if (!$("form").reportValidity()) return;
-  const model=currentModel(), mode=currentMode();
-  if(!model || !mode || !model.available){project("Модель недоступна на этом стенде.");return;}
   const spec={model:model.id,mode:mode.id,aspect_ratio:$("ratio").value,resolution:$("resolution").value,prompt:$("prompt").value.trim()};
   if(!$("duration").disabled)spec.duration=$("duration").valueAsNumber;
   if(mode.audio?.length)spec.audio=$("audio").checked;

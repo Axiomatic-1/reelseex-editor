@@ -7,7 +7,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
   let catalog, paid, orders = [], style = draft.style || "retro", seconds = draft.seconds || 6;
   let timer, closed = false, busy = false, pending, status;
 
-  const prompt = h("textarea", {id: "anime-prompt", rows: 4, maxlength: 10000, placeholder: "Кто в кадре, что происходит и что говорят герои"});
+  const prompt = h("textarea", {id: "anime-prompt", rows: 4, placeholder: "Кто в кадре, что происходит и что говорят герои"});
   prompt.value = draft.prompt || "";
   const replenish = h("button", {class:"act primary", hidden:true, onclick: () => {
     Object.assign(draft, {prompt:prompt.value, style, seconds});
@@ -67,11 +67,18 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
     launch.hidden = Boolean(low);
     replenish.hidden = !low || !topUp;
     replenish.disabled = busy;
-    launch.disabled = busy || !catalog?.available || active || low || prompt.value.trim().length < 8;
+    const count = Array.from(prompt.value.trim()).length;
+    const max = catalog?.prompt_max ?? 50000;
+    const providerMax = catalog?.styles.find(item => item.id === style)?.provider_prompt_max ?? max;
+    const tooLong = count > max || count > providerMax;
+    launch.disabled = busy || !catalog?.available || active || low || count < 8 || tooLong;
     prompt.disabled = busy;
     balance.textContent = paid === undefined ? "" : "Оплаченных кредитов: " + paid;
     info.textContent = status || (catalog && !catalog.available ? "Генерация временно недоступна." :
       active ? "Заказ принят. Статус обновится здесь." :
+      tooLong ? (count > max ? "Лимит Studio — " + max.toLocaleString("ru-RU") :
+        "Happy Wan с выбранным стилем принимает до " + providerMax.toLocaleString("ru-RU")) +
+        " символов. Текст сохранён в поле." :
       low ? "Не хватает " + (cost - paid) + " кр. После пополнения вернись в «Генерацию». Описание сохранится в приложении." :
       catalog && prompt.value.trim().length < 8 ? "Добавь описание от 8 символов." : "");
     history.replaceChildren();
@@ -134,7 +141,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
   panel.append(h("h1", null, ["Аниме по описанию"]),
     h("p", {class: "anime-note"}, [demo ? "Генерация доступна в Telegram." : "Вертикальный ролик 9:16 со звуком. Готовое видео придёт в бот."]));
   if (demo) return panel;
-  panel.append(styles, preview, h("label", {for: "anime-prompt"}, ["Сцена и реплики · 8–10 000 символов"]), prompt, prices, balance, info, launch, replenish, history);
+  panel.append(styles, preview, h("label", {for: "anime-prompt"}, ["Сцена и реплики · 8–50 000 символов в Studio"]), prompt, prices, balance, info, launch, replenish, history);
   prompt.addEventListener("input", () => { status = ""; paint(false); });
   onClose(() => {
     closed = true;

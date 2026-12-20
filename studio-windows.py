@@ -153,10 +153,13 @@ def main():
         box.configure(values=values, state="readonly" if values else "disabled")
         box.set(values[0] if values else "")
 
+    def selected_mode():
+        return next(m for m in models[options["model"].get()] if m["id"] == options["mode"].get())
+
     def mode_changed(*_):
         if not models:
             return
-        mode = next(m for m in models[options["model"].get()] if m["id"] == options["mode"].get())
+        mode = selected_mode()
         for field in ("resolution", "aspect_ratio", "duration", "style"):
             select(field, mode[field + "s"])
         refs = mode["references"]
@@ -168,6 +171,7 @@ def main():
             routes[options["model"].get()] + "\n"
             + f"Фото {refs['images'][0]}–{refs['images'][1]}   ·   Видео {refs['videos'][0]}–{refs['videos'][1]}"
             + ("   ·   Формат по первому кадру" if mode["match_first_image"] else "")
+            + f"\nОписание для модели · до {mode.get('provider_prompt_max', mode.get('prompt_max', 50000))} символов"
         )
         add.configure(state="normal" if refs["images"][1] or refs["videos"][1] else "disabled")
 
@@ -240,8 +244,16 @@ def main():
         if "duration" in params:
             params["duration"] = int(params["duration"])
         params["prompt"] = prompt.get("1.0", "end").strip()
-        if not 8 <= len(params["prompt"]) <= 10000:
-            status.set("Нужно от 8 до 10 000 символов.")
+        mode = selected_mode()
+        limit = mode.get("prompt_max", 50000)
+        provider_limit = mode.get("provider_prompt_max_by_style", {}).get(
+            params.get("style"), mode.get("provider_prompt_max", limit),
+        )
+        if not 8 <= len(params["prompt"]) <= limit:
+            status.set(f"Добавь от 8 до {limit} символов. Текст сохранён в поле.")
+            return
+        if len(params["prompt"]) > provider_limit:
+            status.set(f"Модель принимает до {provider_limit} символов. Текст сохранён в поле.")
             return
         paths = tuple(files)
         videos = sum(Path(f).suffix.lower() == ".mp4" for f in paths)
@@ -294,7 +306,7 @@ def main():
     source = tk.StringVar()
     ticket = tk.StringVar()
     ttk.Label(frame, textvariable=info, wraplength=520).grid(row=7, column=0, columnspan=3, sticky="w", pady=7)
-    ttk.Label(frame, text="Описание сцены · от 8 до 10 000 символов").grid(
+    ttk.Label(frame, text="Описание сцены · до 50 000 символов в Studio").grid(
         row=8, column=0, columnspan=3, sticky="nw"
     )
     prompt = tk.Text(frame, height=6, width=46, wrap="word", undo=True)
