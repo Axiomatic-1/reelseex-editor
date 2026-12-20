@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
   <title>Студия ReelseeX</title>
-  <link rel="stylesheet" href="/web-studio/static/studio.css?v=sbp-pricing3">
+  <link rel="stylesheet" href="/web-studio/static/studio.css?v=cabinet3">
   <script src="/web-studio/music/panel.js?v=rx11" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=1" defer></script>
-  <script src="/web-studio/static/studio.js?v=cabinet1" defer></script>
+  <script src="/web-studio/static/studio.js?v=cabinet3" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
@@ -24,6 +24,18 @@
   </dialog>
   <main>
     <section id="sbp-entry" class="sbp-entry" aria-labelledby="sbp-entry-title" hidden>
+      <section id="sbp-entry-external" class="sbp-before-packages" aria-labelledby="sbp-external-title" hidden>
+        <p class="eyebrow">ReelseeX · Пополнение СБП</p>
+        <h1 id="sbp-external-title">Открой кабинет в браузере</h1>
+        <p id="sbp-embedded-instruction"><strong>Нажми значок компаса</strong> в панели Telegram или выбери «Открыть в браузере» в меню <strong>⋯</strong>. Пакеты откроются на сайте.</p>
+        <div id="sbp-embedded-actions"></div>
+        <p id="sbp-embedded-status" role="status"></p>
+        <details id="sbp-embedded-fallback">
+          <summary>Не получается открыть?</summary>
+          <button id="sbp-entry-copy" class="outline" type="button">Скопировать адрес сайта</button>
+          <p id="sbp-entry-copy-status" role="status"></p>
+        </details>
+      </section>
       <div class="sbp-entry-head">
         <p class="eyebrow" id="sbp-entry-owner">REELSEEX STUDIO / ПОПОЛНЕНИЕ СБП</p>
         <h1 id="sbp-entry-title">Выбери пакет</h1>
@@ -35,12 +47,9 @@
       <div id="sbp-entry-next" class="sbp-entry-next" hidden>
         <p id="sbp-entry-selection" class="sbp-entry-selection" aria-live="polite"></p>
         <div id="sbp-entry-actions" class="sbp-entry-actions"></div>
-        <p id="sbp-entry-hint" class="sbp-entry-hint" hidden></p>
         <details id="sbp-entry-help" hidden>
           <summary>Не получается войти через Telegram?</summary>
-          <p id="sbp-entry-help-text"></p>
-          <button id="sbp-entry-copy" class="outline" type="button">Скопировать ссылку с выбором</button>
-          <p id="sbp-entry-copy-status" role="status"></p>
+          <p>На официальном экране Telegram попробуй «Войти по номеру телефона». ReelseeX не запрашивает номер или код.</p>
         </details>
       </div>
       <p id="sbp-entry-status" class="quiet" role="status">Загружаем пакеты…</p>

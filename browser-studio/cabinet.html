@@ -3,12 +3,26 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
 <title>Твой кабинет · ReelseeX</title>
-<link rel="stylesheet" href="/web-studio/static/studio.css">
-<script defer src="/web-studio/static/cabinet.js"></script>
-</head><body><main class="panel"><h1>Твой кабинет</h1>
+<link rel="stylesheet" href="/web-studio/static/studio.css?v=cabinet3">
+<script defer src="/web-studio/static/cabinet.js?v=cabinet3"></script>
+</head><body><main class="panel cabinet-handoff">
+<p class="eyebrow">ReelseeX · Пополнение СБП</p>
+<h1 id="title">Твой кабинет</h1>
 <p role="status" id="status">Открываем твой кабинет…</p>
-<a id="browser" class="button primary" rel="noreferrer noopener" hidden>Открыть в браузере</a>
-<a id="retry" href="https://t.me/Reelseex_bot?start=balance" rel="noreferrer noopener" hidden>Получить новую ссылку в боте</a>
+<section id="external" hidden aria-labelledby="external-title">
+  <h2 id="external-title">Нажми компас ↗</h2>
+  <p>Нажми значок компаса в нижней панели Telegram. Если его нет, открой меню <strong>⋯</strong> и выбери <strong>«Открыть в Safari»</strong> или <strong>«Открыть в браузере»</strong>.</p>
+  <p>Кабинет откроется без повторного входа. Выбери пакет и оплати СБП на сайте.</p>
+  <details>
+    <summary>Не получается открыть?</summary>
+    <p>Скопируй личную ссылку и вставь её в адресную строку Safari или Chrome. Никому её не пересылай.</p>
+    <p>Чтобы открывать сайт сразу, в Telegram можно настроить открытие ссылок reelseex.pro во внешнем браузере.</p>
+    <button type="button" class="button outline" id="copy">Скопировать личную ссылку</button>
+    <input id="manual-link" type="text" readonly hidden aria-label="Личная ссылка">
+    <p id="copy-status" role="status"></p>
+  </details>
+</section>
+<p><a id="retry" href="https://t.me/Reelseex_bot?start=balance" rel="noreferrer noopener" hidden>Получить новую ссылку в боте</a></p>
 <a id="profile" href="/web-studio/#profile" hidden>Открыть текущий кабинет</a>
 <noscript>Для входа нужен JavaScript. Включи его и получи новую ссылку в боте.</noscript>
 </main></body></html>

@@ -6,6 +6,7 @@ const modes = {"text-to-video":"Видео по описанию", "image-to-vid
 const state = {models:[], monthlyPlans:[], uploadLimits:{}, account:null, auth:{}, enabled:false, kind:"all", pending:null, busy:false};
 let selection = {};
 let topupReturn = null;
+let cabinetSessionExpired = false;
 const query = new URLSearchParams(location.search);
 const planId = value => typeof value === "string" && /^[a-z0-9-]{1,48}$/.test(value) ? value : null;
 const planPath = root+"sbp";
@@ -47,15 +48,19 @@ async function api(path, options={}) {
   if (!reply.ok) {
     const data=await reply.json().catch(()=>({}));
     if(reply.status===401 && state.account){
+      cabinetSessionExpired=state.account.personal_cabinet===true;
+      clearDirectSbp();
       state.account=null;state.pending=null;renderAccount();clearMusicAccount();
       if(planEntry && !telegramMiniApp){
         $("topup-dialog").close();
-        renderPlanEntry("Сессия истекла. Выбранный пакет сохранён — войди снова.");
+        renderPlanEntry(cabinetSessionExpired ?
+          "Сессия кабинета истекла. Открой «Баланс» в боте и получи новую личную ссылку." :
+          "Сессия истекла. Выбранный пакет сохранён — войди снова.");
       }else showLogin();
     }
     if(reply.status===402 && !telegramMiniApp && state.account?.telegram && !path.startsWith("payments/"))
       requestTopup();
-    throw Object.assign(new Error(data.message || "Не удалось выполнить запрос."),{status:reply.status});
+    throw Object.assign(new Error(data.message || "Не удалось выполнить запрос."),{status:reply.status,code:data.error});
   }
   return reply.json();
 }
@@ -346,14 +351,14 @@ async function runTopup(control, action) {
   finally {control.disabled=false;}
 }
 
-function renderTopup(data, preferred=null) {
+function renderTopup(data) {
   const area=$("topup-methods");
   area.replaceChildren();
   if(!state.enabled)area.append(node("p","Пополнение доступно для общего баланса ReelseeX. Использовать кредиты можно в боте.","quiet"));
-  renderSbp(area,data,preferred);
+  renderSbp(area,data);
 }
 
-function renderSbp(area,data,preferred) {
+function renderSbp(area,data) {
   area.append(node("h3","СБП через ЮKassa"));
   if(state.account?.name)area.append(node("p","Пополнение кабинета: "+state.account.name,"quiet"));
   const plans=data.monthly_plans || [];
@@ -373,14 +378,11 @@ function renderSbp(area,data,preferred) {
       }
       area.append(list);
     }
-  } else if(!open && preferred && !plans.some(plan=>plan.id===preferred)){
-    area.append(node("p","Выбранный пакет больше недоступен. Закрой окно и выбери другой.","quiet"));
   } else if(!open){
     const form=node("form");
     const label=node("label",plans.length?"Пакет на 30 дней":"Пакет кредитов");label.htmlFor="sbp-pack";
     const select=node("select");select.id="sbp-pack";
     select.replaceChildren(...packs.map(pack=>new Option(packageLabel(pack)+" · "+rubles.format(pack.kopecks/100),pack.id || pack.credits)));
-    if(preferred)select.value=preferred;
     const chosenPack=()=>packs.find(p=>String(p.id || p.credits)===select.value);
     const bonus=node("p","","quiet");bonus.setAttribute("aria-live","polite");
     const examples=node("details");
@@ -434,7 +436,7 @@ function renderSbp(area,data,preferred) {
   }
 }
 
-async function openTopup(returnId, preferred=null) {
+async function openTopup(returnId) {
   if(telegramMiniApp)return;
   const dialog=$("topup-dialog");
   $("topup-methods").replaceChildren();topupStatus("Загружаем способы оплаты…");
@@ -442,8 +444,8 @@ async function openTopup(returnId, preferred=null) {
   try {
     if(returnId)await checkSbp(returnId);
     else {
-      const offer=await api("payments/");
-      if(!telegramMiniApp && dialog.open){renderTopup(offer,preferred);topupStatus("");}
+      const offer=await paymentRequest("payments/");
+      if(!telegramMiniApp && dialog.open){renderTopup(offer);topupStatus("");}
     }
   } catch(e) {topupStatus(e.message);}
 }
@@ -544,7 +546,7 @@ function renderAccount() {
     }
   }
   area.append(button("Выйти",async()=>{
-    try {await api("auth/logout",{method:"POST"});state.account=null;state.pending=null;clearMusicAccount();takeAuthDraft();project("");$("prompt").value="";$("refs").value="";renderAccount();}
+    try {await api("auth/logout",{method:"POST"});clearDirectSbp();state.account=null;state.pending=null;clearMusicAccount();takeAuthDraft();project("");$("prompt").value="";$("refs").value="";renderAccount();}
     catch(e){project(e.message);}
   }));
   const history=node("div");history.id="studio-history";
@@ -738,57 +740,180 @@ function planCard(plan,selected,onChoose) {
 }
 
 let planAuthBusy=false;
-let cabinetHandoff=null;
-function browserContinuation(plan, actions, hint, status){
-  hint.hidden=false;
-  hint.textContent="Ты уже в своём кабинете. Нажми и удерживай кнопку ниже и выбери открытие в Safari или другом внешнем браузере. Вход и пакет сохранятся.";
-  // The target stays in memory/this anchor only. It never replaces the source
-  // page URL and is not copied to the clipboard or analytics.
-  const holder=node("span","Готовим переход…","quiet");
-  actions.append(holder);
-  if(!cabinetHandoff || cabinetHandoff.plan!==plan || cabinetHandoff.until<Date.now()){
-    cabinetHandoff={plan,until:Date.now()+100000,promise:api("auth/cabinet/transfer",{method:"POST",json:{plan}})};
+let directSbpBusy=false;
+let directSbpAttempt=null;
+let receiptDraft="";
+const directSbpKey="reelseex-direct-sbp-attempt";
+function clearDirectSbp(){
+  directSbpAttempt=null;
+  receiptDraft="";
+  try {sessionStorage.removeItem(directSbpKey);} catch {}
+}
+async function paymentRequest(path, options={}){
+  const abort=new AbortController();
+  const timeout=setTimeout(()=>abort.abort(),18000);
+  try {return await api(path,{...options,signal:abort.signal});}
+  catch(e) {
+    if(abort.signal.aborted)throw new Error("Сайт не получил ответ. Повтори действие: второй счёт не создастся.");
+    if(e instanceof TypeError)throw new Error("Нет связи с ReelseeX. Проверь интернет и повтори действие.");
+    throw e;
+  } finally {clearTimeout(timeout);}
+}
+async function directId(plan,price,csrf){
+  // Track retry of this tab's session without writing the session's CSRF token.
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(csrf));
+  const owner=Array.from(new Uint8Array(digest).subarray(0,16),byte=>byte.toString(16).padStart(2,"0")).join("");
+  let saved=directSbpAttempt;
+  try {saved ||= JSON.parse(sessionStorage.getItem(directSbpKey));} catch {}
+  if(saved?.plan===plan && saved.price===price && saved.owner===owner &&
+      saved.until>Date.now() && /^[a-f0-9-]{36}$/.test(saved.id)){
+    directSbpAttempt=saved;return saved.id;
   }
-  const pending=cabinetHandoff;
-  pending.promise.then(({url})=>{
-    if(!holder.isConnected || pending!==cabinetHandoff)return;
-    const dest=new URL(url);
-    if(dest.origin!==location.origin || dest.pathname!==root+"cabinet" || !/^#x=[A-Za-z0-9_-]{43}$/.test(dest.hash))throw Error();
-    const a=node("a","Продолжить в браузере","button primary");
-    a.href=dest.href;a.rel="noopener noreferrer";a.id="sbp-entry-continue";
-    holder.replaceWith(a);
-    setTimeout(()=>{if(a.isConnected && cabinetHandoff===pending){
-      cabinetHandoff=null;
-      a.replaceWith(button("Обновить переход",()=>renderPlanEntry(),"button primary"));
-    }},Math.max(0,pending.until-Date.now()));
-  }).catch(()=>{if(holder.isConnected){cabinetHandoff=null;
-    status.textContent="Не удалось подготовить переход.";
-    holder.replaceWith(button("Повторить",()=>renderPlanEntry()));
-  }});
+  directSbpAttempt={plan,price,owner,id:crypto.randomUUID(),until:Date.now()+22*60*60*1000};
+  try {sessionStorage.setItem(directSbpKey,JSON.stringify(directSbpAttempt));} catch {}
+  return directSbpAttempt.id;
+}
+function directCheckout(selected, actions, status){
+  const form=node("form",undefined,"sbp-direct-form");
+  const pay=node("button","Оплатить через СБП","button primary full");pay.id="sbp-entry-continue";pay.type="submit";
+  const email=node("input");
+  if(state.sbpReceiptEmail){
+    const label=node("label","Email для чека");label.htmlFor="sbp-entry-receipt";
+    email.id=label.htmlFor;email.name="email";email.type="email";email.autocomplete="email";email.inputMode="email";
+    email.required=true;email.maxLength=254;email.placeholder="name@example.com";email.value=receiptDraft;
+    email.addEventListener("input",()=>{receiptDraft=email.value;});
+    form.append(label,email);
+  }
+  form.append(pay);actions.append(form);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    restrictTelegram();
+    const account=state.account;
+    if(directSbpBusy || telegramMiniApp || isTelegramSurface() || !account?.telegram ||
+       !canShowPlanEntry() || selectedPlan!==selected.id)return;
+    directSbpBusy=true;pay.disabled=true;email.disabled=true;
+    for(const card of $("sbp-entry-plans").querySelectorAll("button"))card.disabled=true;
+    pay.textContent="Открываем оплату…";status.textContent="";
+    let navigating=false;
+    try{
+      // Keep exactly one invoice ID for an ambiguous attempt. The server verifies
+      // owner, package, price and receipt, then reuses that ID at the provider.
+      const id=await directId(selected.id,selected.kopecks,account.csrf);
+      const data=await paymentRequest("payments/sbp",{method:"POST",
+        json:{id,plan:selected.id,expected_kopecks:selected.kopecks,email:email.value.trim()||null}});
+      if(state.account!==account || !form.isConnected || telegramMiniApp || isTelegramSurface())return;
+      if(data.id!==id || data.plan!==selected.id || data.kopecks!==selected.kopecks)
+        throw Error("Сайт не подтвердил данные счёта. Повтори это же действие.");
+      if(data.url && data.status==="pending"){
+        const target=new URL(data.url);
+        if(target.protocol!=="https:" || !["yookassa.ru","yoomoney.ru"].includes(target.host) ||
+           target.username || target.password)throw Error("Не удалось открыть страницу ЮKassa. Повтори это же действие.");
+        location.assign(target.href);
+        navigating=true;
+      }else if(["failed","canceled"].includes(data.status)){
+        clearDirectSbp();
+        receiptDraft=email.value;
+        status.textContent="Счёт не открыт. Можно повторить оплату.";
+      }else if(data.status==="succeeded"){
+        pay.textContent="Пакет оплачен";
+        status.textContent="Пакет уже оплачен. Обнови кабинет, чтобы увидеть баланс.";
+        return;
+      }else{
+        status.textContent="Счёт ещё готовится. Повтори это же действие, не создавая новый счёт.";
+      }
+    }catch(e){
+      if(state.account!==account || !form.isConnected)return;
+      status.textContent=e.message;
+      if(e.code==="sbp_offer_changed"){
+        actions.append(button("Обновить пакеты",()=>location.reload()));
+        pay.hidden=true;
+      }
+      if(e.code==="sbp_invoice_open" && !actions.querySelector(".sbp-existing-invoice")){
+        const a=node("a","Открыть кабинет","button outline sbp-existing-invoice");
+        a.href=root+"#profile";actions.append(a);
+      }
+    }finally{
+      directSbpBusy=false;
+      for(const card of $("sbp-entry-plans").querySelectorAll("button"))card.disabled=false;
+      if(!navigating && pay.textContent!=="Пакет оплачен"){
+        pay.disabled=false;email.disabled=false;pay.textContent="Оплатить через СБП";
+      }
+    }
+  };
+}
+window.addEventListener("pageshow",event=>{
+  const pay=$("sbp-entry-continue"), email=$("sbp-entry-receipt");
+  if(event.persisted && !directSbpBusy && pay?.textContent==="Открываем оплату…"){
+    pay.disabled=false;pay.textContent="Оплатить через СБП";
+    if(email)email.disabled=false;
+  }
+});
+function embeddedHandoff(initializing){
+  const actions=$("sbp-embedded-actions"), status=$("sbp-embedded-status");
+  const hint=$("sbp-embedded-instruction"), fallback=$("sbp-embedded-fallback");
+  actions.replaceChildren();
+  status.textContent="";
+  hint.hidden=false;fallback.hidden=false;
+  if(initializing)return;
+  // A fresh bot link is handed off before it is redeemed. The extra transfer is
+  // only for a cabinet that was already opened inside Telegram on the old UI.
+  if(state.account?.cabinet_transfer){
+    hint.hidden=true;fallback.hidden=true;
+    const go=button("Подготовить личный вход",async()=>{
+      if(go.disabled)return;
+      go.disabled=true;status.textContent="Готовим безопасный переход…";
+      try{
+        const plan=state.monthlyPlans.some(offer=>offer.id===selectedPlan) ? selectedPlan : null;
+        const {url}=await paymentRequest("auth/cabinet/transfer",{method:"POST",json:{plan}});
+        if(!go.isConnected)return;
+        const dest=new URL(url);
+        if(dest.origin!==location.origin || dest.pathname!==root+"cabinet" || !/^#x=[A-Za-z0-9_-]{43}$/.test(dest.hash))
+          throw Error();
+        location.assign(dest.href);
+      }catch{
+        if(go.isConnected){status.textContent="Не удалось подготовить переход. Повтори попытку.";go.disabled=false;}
+      }
+    },"button primary");
+    actions.append(node("p","Ты уже вошёл. Подготовь личную ссылку, чтобы сохранить вход во внешнем браузере."),go);
+  }else if(state.account?.telegram){
+    hint.hidden=true;fallback.hidden=true;
+    const a=node("a","Открыть баланс в Telegram","button primary");
+    a.href="https://t.me/Reelseex_bot?start=balance";a.rel="noreferrer noopener";
+    actions.append(node("p","Открой новую карточку «Баланс» в боте и нажми «Пополнить СБП», чтобы войти без пароля."),a);
+  }
 }
 function renderPlanEntry(message="", initializing=false) {
   const panel=$("sbp-entry"), actions=$("sbp-entry-actions"), status=$("sbp-entry-status");
   panel.hidden=!canShowPlanEntry();
   document.body.classList.toggle("sbp-entry-on",!panel.hidden);
   if(panel.hidden)return;
+  const browserOnly=telegramMiniApp || isTelegramSurface();
+  panel.classList.toggle("sbp-before-packages-on",browserOnly);
+  panel.setAttribute("aria-labelledby",browserOnly?"sbp-external-title":"sbp-entry-title");
+  $("sbp-entry-external").hidden=!browserOnly;
+  if(browserOnly){
+    $("sbp-entry-plans").replaceChildren();
+    actions.replaceChildren();status.textContent="";
+    $("sbp-entry-next").hidden=true;
+    embeddedHandoff(initializing);
+    return;
+  }
   const ownerLabel=$("sbp-entry-owner");
   if(ownerLabel)ownerLabel.textContent=state.account?.telegram ?
     "Кабинет · "+(state.account.name || "ReelseeX")+" · "+money(state.account.total_credits ?? state.account.credits) :
     "ReelseeX / Пополнение СБП";
-  const browserOnly=telegramMiniApp || isTelegramSurface();
   const plans=state.monthlyPlans.filter(plan=>planId(plan.id));
   const selected=plans.find(plan=>plan.id===selectedPlan);
   status.textContent=message || (selectedPlan && !selected ? "Пакет больше недоступен. Выбери другой."
     : !plans.length ? "Пакеты сейчас недоступны. Обнови страницу чуть позже." : "");
-  const cards=$("sbp-entry-plans"), help=$("sbp-entry-help"), hint=$("sbp-entry-hint");
+  const cards=$("sbp-entry-plans"), help=$("sbp-entry-help");
   cards.replaceChildren(...plans.map(plan=>planCard(plan,selected,()=>{
-    if(planAuthBusy)return;
+    if(planAuthBusy || directSbpBusy)return;
     const prev=selectedPlan;
     selectedPlan=plan.id;
     history.replaceState(null,"",planEntryPath(selectedPlan));
     if(prev!==selectedPlan){
       help.open=false;
-      $("sbp-entry-copy-status").textContent="";
     }
     renderPlanEntry("",initializing);
     const next=$("sbp-entry-continue");
@@ -797,33 +922,21 @@ function renderPlanEntry(message="", initializing=false) {
   })));
   actions.replaceChildren();
   $("sbp-entry-next").hidden=!selected;
-  help.hidden=!selected || (!browserOnly && Boolean(state.account?.telegram));
-  hint.hidden=true;
+  help.hidden=!selected || Boolean(state.account?.telegram);
   if(!selected)return;
   const title=Object.hasOwn(planStory,selected.id) ? planStory[selected.id][0] : "Пакет";
   $("sbp-entry-selection").textContent=(state.account?.name ? state.account.name+" · " : "")+title+" · "+packageLabel(selected)+" · "+planRubles.format(selected.kopecks/100);
-  $("sbp-entry-help-text").textContent=browserOnly ?
-    "Нажми значок компаса или «Открыть в Safari» в меню Telegram. В Safari нажми «Войти через Telegram». Если пакет не перенёсся, используй ссылку ниже." :
-    "На официальном экране Telegram попробуй «Войти по номеру телефона». ReelseeX не запрашивает номер или код.";
-  $("sbp-entry-copy").hidden=!browserOnly;
   if(initializing)return;
-  if(browserOnly && state.account?.cabinet_transfer && !isMiniApp()){
+  if(cabinetSessionExpired && !state.account){
     help.hidden=true;
-    browserContinuation(selected.id,actions,hint,status);
+    const a=node("a","Открыть баланс в Telegram","button primary");
+    a.href="https://t.me/Reelseex_bot?start=balance";a.rel="noreferrer noopener";
+    actions.append(a);return;
+  }
+  if(state.account?.telegram){
+    directCheckout(selected,actions,status);
     return;
   }
-  if(browserOnly){
-    hint.hidden=false;
-    hint.textContent=state.account?.telegram ?
-      "Вход выполнен. Для оплаты открой Safari или другой браузер. Пакет можно перенести без входа." :
-      "Для входа из Telegram понадобится Safari. Пакет сохранится в ссылке.";
-    if(state.account?.telegram){
-      help.querySelector("summary").textContent="Как открыть тот же пакет в Safari?";
-      help.open=true;
-      return;
-    }
-  }
-  help.querySelector("summary").textContent="Не получается войти через Telegram?";
   const action=(provider,intent)=>async e=>{
     restrictTelegram();
     if(!canShowPlanEntry() || planAuthBusy)return;
@@ -831,25 +944,14 @@ function renderPlanEntry(message="", initializing=false) {
     planAuthBusy=true;
     ctrl.disabled=true;
     try{
-      if(browserOnly || isTelegramSurface()){
-        // A live probe of Telegram's official in-app OAuth returned "Bot domain invalid".
-        // Do not reopen that broken path or try to force an external browser from the webview.
-        status.textContent="Пакет сохранён. Чтобы войти через Telegram, открой этот экран в Safari.";
-        help.querySelector("summary").textContent="Как открыть тот же пакет в Safari?";
-        help.open=true;
-        help.querySelector("summary").focus();
-        return;
-      }
+      if(telegramMiniApp || isTelegramSurface())return;
       await auth(provider,intent,false,false,selected.id);
     }finally{
       planAuthBusy=false;
       ctrl.disabled=false;
     }
   };
-  const main=!browserOnly && state.account?.telegram ? button("Продолжить к оплате",()=>{
-    restrictTelegram();
-    if(!telegramMiniApp)return openTopup(undefined,selected.id);
-  },"button primary") : button(state.account ? "Привязать Telegram" : "Войти через Telegram",
+  const main=button(state.account ? "Привязать Telegram" : "Войти через Telegram",
     action("telegram",state.account ? "link" : "login"),"button primary");
   main.id="sbp-entry-continue";
   if(!state.account?.telegram && !state.auth.telegram){
@@ -857,16 +959,16 @@ function renderPlanEntry(message="", initializing=false) {
     if(!status.textContent)status.textContent="Вход через Telegram сейчас недоступен.";
   }
   actions.append(main);
-  if(!browserOnly && !state.account && state.auth.google)actions.append(button("Войти через Google",action("google","login")));
+  if(!state.account && state.auth.google)actions.append(button("Войти через Google",action("google","login")));
 }
 $("sbp-entry-copy").onclick=async()=>{
-  if(!canShowPlanEntry() || !state.monthlyPlans.some(plan=>plan.id===selectedPlan))return;
+  if(!canShowPlanEntry() || !isTelegramSurface() || state.account?.telegram)return;
   const status=$("sbp-entry-copy-status");
   try{
     await navigator.clipboard.writeText(new URL(planEntryPath(selectedPlan),location.origin).href);
-    status.textContent="Ссылка скопирована. Вставь её в Safari, чтобы открыть тот же пакет.";
+    status.textContent="Адрес скопирован. Вставь его в Safari или Chrome.";
   }catch{
-    status.textContent="Не удалось скопировать ссылку. Используй «Открыть в Safari» в меню Telegram.";
+    status.textContent="Не удалось скопировать адрес. Используй «Открыть в браузере» в меню Telegram.";
   }
 };
 function restrictTelegram(){
@@ -993,17 +1095,24 @@ const musicPanel = window.mountMusicPanel($("music"), {
 function clearMusicAccount() { musicPanel.reset(); }
 
 (async()=>{
-  const catalogue=api("catalog");
-  if(canShowPlanEntry())catalogue.then(d=>{
+  const checkoutEntry=canShowPlanEntry();
+  const connect=checkoutEntry ? paymentRequest : api;
+  const catalogue=connect("catalog");
+  if(checkoutEntry)catalogue.then(d=>{
     state.monthlyPlans=d.monthly_plans || [];
+    state.sbpReceiptEmail=d.sbp_receipt_email===true;
     renderPlanEntry("",true);
     requestAnimationFrame(()=>$("sbp-entry").scrollIntoView());
   },()=>renderPlanEntry());
-  const results=await Promise.allSettled([catalogue,api("auth/status"),api("account"),api("music/catalog")]);
+  // A payment entry only needs this site's offers and account/auth state. An
+  // unrelated slow music SDK/catalog must not hold its button or render state.
+  const results=await Promise.allSettled([catalogue,connect("auth/status"),connect("account"),
+    checkoutEntry ? null : api("music/catalog")]);
   if(results[0].status==="fulfilled"){
     const d=results[0].value; state.models=d.models;state.enabled=d.generation_enabled;state.uploadLimits=d.upload_limits;
     $("availability").hidden=state.enabled;
     state.monthlyPlans=d.monthly_plans || [];
+    state.sbpReceiptEmail=d.sbp_receipt_email===true;
     $("version").textContent="Studio "+d.version;
     renderGallery(d.showcase);renderModels();
     renderMonthlyCatalog(telegramMiniApp ? [] : state.monthlyPlans);
@@ -1017,9 +1126,11 @@ function clearMusicAccount() { musicPanel.reset(); }
   }
   if(results[2].status==="fulfilled")state.account=results[2].value;
   renderAccount();
-  if(results[3].status==="fulfilled")musicPanel.catalog(results[3].value);
-  else $("music-tools").textContent="Каталог звука сейчас недоступен.";
-  void musicPanel.history();
+  if(!checkoutEntry){
+    if(results[3].status==="fulfilled")musicPanel.catalog(results[3].value);
+    else $("music-tools").textContent="Каталог звука сейчас недоступен.";
+    void musicPanel.history();
+  }
   const topup=new URLSearchParams(location.search).get("topup");
   if(!telegramMiniApp && topup && /^[\da-f-]{36}$/.test(topup)){
     topupReturn=topup;
