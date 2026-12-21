@@ -1024,7 +1024,7 @@ $("all-sections").onclick=()=>{
       $("composer").scrollIntoView();
     });
   }
-  for(const [label,url] of [["Замена героя","replace/"],["Промпт","prompts/rock-lee-baki/"],["Тренды","trends/"]])
+  for(const [label,url] of [["Замена героя","replace/"],["Промпт","prompts/naruto-dota/"],["Тренды","trends/"]])
     add(label,()=>location.assign(root+url));
   choices($("music-model"),"music");
   if(!$("own-media-tools").hidden && !$("own-media-tools").querySelector("select"))
