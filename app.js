@@ -503,13 +503,15 @@
     } else if (!S.me.onboarded && S.card?.type !== "keys" && !(S.storyVisit && ["reality", "generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(renderOnboarding());
+      view.appendChild(astraButton());
       if (S.onb.step > 0) back = () => { S.onb.step -= 1; haptic(); render(); };
     } else {
       bar.hidden = false; document.body.classList.add("tabs-on");
       renderTabbar(bar);
       view.appendChild(h("div",{class:"quick-nav"},[
         h("button",{onclick:showSections,"aria-haspopup":"dialog"},[icon("directory"), "Все разделы"]),
-        h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."])
+        h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."]),
+        astraButton()
       ]));
       if (DEMO) view.appendChild(h("div", {class: "demo-note"}, [inTelegram ? "Демо-режим: адрес API не задан в config.js" : "Демо-режим: данные ненастоящие, запросов в сеть нет"]));
       if (S.card) { view.appendChild(renderCard(S.card)); back = closeCard; }
@@ -522,6 +524,27 @@
     if (back && !(inTelegram && tg.BackButton)) view.insertBefore(h("button", {class: "back", onclick: back}, ["← Назад"]), view.firstChild);
     applyButtons(view);
     if(!document.querySelector(".directory[open]"))applyBack(back);
+  }
+  function astraDoor() {
+    const lang = tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru";
+    const en = /^en(\b|[-_])/i.test(lang);
+    return {en,title: en ? "Astra Director Pro" : "Astra Режиссёр Pro",
+      action: en ? "Check access in Telegram" : "Проверить доступ в Telegram",
+      note: en ? "Check whether your Telegram account can use directing. Opening the chat does not start an order or charge credits."
+               : "В личном чате бот покажет, доступна ли тебе режиссура. При проверке заказ не создаётся и кредиты не списываются."};
+  }
+  function astraButton(){
+    return h("button",{class:"act","aria-haspopup":"dialog",onclick:showAstraDoor},[astraDoor().title]);
+  }
+  function showAstraDoor(){
+    const a=astraDoor(),back=BTN.back;
+    const dialog=h("dialog",{class:"directory","aria-labelledby":"astra-door-title"},[
+      h("h2",{id:"astra-door-title"},[a.title]),h("p",{},[a.note]),
+      h("button",{class:"act",onclick:()=>{dialog.close();openBot("astrapro");}},[a.action]),
+      h("button",{class:"act",onclick:()=>dialog.close()},[a.en?"Close":"Закрыть"])]);
+    const dismiss=()=>dialog.close();
+    dialog.addEventListener("close",()=>{dialog.remove();if(BTN.back===dismiss)applyBack(back);},{once:true});
+    document.body.appendChild(dialog);dialog.showModal();applyBack(dismiss);
   }
   function showSections() {
     const list=h("div",{class:"directory-groups"});
@@ -546,6 +569,7 @@
     visual("Дополнить реальность",()=>go("reality"));
     card(visual,"Аниме · галерея","generation","anime");
     edit("Монтаж",()=>go("montage"));
+    edit(astraDoor().title+" · Telegram",()=>openBot("astrapro"));
     card(edit,"Цвет по референсу","montage","color");
     ideas("Тренды и разбор",()=>go("trends"));
     ideas("Тренд-звуки",()=>go("sounds"));
@@ -2399,7 +2423,8 @@
     applyTheme();
     if (!tg) return;
     try {
-      tg.ready(); tg.expand();
+      if (window.reelseexSignalReady) window.reelseexSignalReady(); else tg.ready();
+      tg.expand();
       applyTheme();
       if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
       if (tg.onEvent) tg.onEvent("themeChanged", () => { applyTheme(); render(); });
@@ -2423,6 +2448,12 @@
   }
   async function boot() {
     initTelegram();
+    if (!window.REELSEEX && (inTelegram || launchedByTelegram)) {
+      // A missed config.js on a real launch must not display fictional credits/orders.
+      S.fatal = () => stateBox("⚠️", "Не загрузились настройки Студии", "Обнови приложение, чтобы открыть свой профиль.", [
+        h("button", {class: "act", onclick: () => location.reload()}, ["Обновить"])]);
+      render(); return;
+    }
     if (API && !inTelegram && launchedByTelegram) {
       // Так открывается Mini App с reply-кнопки клавиатуры чата: Telegram не передаёт tgWebAppData (iOS 9.6, 2026-11-09).
       S.fatal = () => stateBox("⚠️", "Не получил данные Telegram", "Так бывает, когда приложение открыто кнопкой клавиатуры чата: в этом режиме Telegram не передаёт данные входа, и я не знаю, кто ты. Открой приложение кнопкой «Открыть» слева от поля ввода или кнопкой под сообщением бота.",

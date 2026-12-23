@@ -1027,6 +1027,7 @@ $("all-sections").onclick=()=>{
     });
   };
   jump(studioText("Дополнить реальность"),"reality");
+  jump(studioText("Astra Режиссёр Pro"),"astra-director");
   jump(studioText("Профиль и баланс"),"profile");
   if(state.account)jump(studioText("Мои заказы"),"studio-history");
   jump(studioText("Модели и цены"),"catalog");

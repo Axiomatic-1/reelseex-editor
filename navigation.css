@@ -10,7 +10,7 @@
   --field:#f4f4f8;--accent:#174fb5;--accent-text:#174fb5;--on-accent:#fff;--glass:#fff;--link:#174fb5;
   --chip:#ebebf0;--chip-on:#e2ebff;--shadow:none;--glow:none;--aura:none
 }
-.quick-nav{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;gap:8px}
+.quick-nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 16px;gap:8px}
 .quick-nav button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:0;border-radius:12px;color:var(--fg);font:600 .92rem/1.3 var(--font);background:var(--card)}
 .quick-nav .ico,.studio-row .ico{display:grid;place-items:center}
 .quick-nav svg{width:17px;height:17px}.quick-nav .wallet{background:var(--chip-on);color:var(--accent-text);font-variant-numeric:tabular-nums}

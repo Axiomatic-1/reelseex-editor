@@ -6,10 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <title>Reelseex</title>
 <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
-<script src="./config.js"></script>
+<script defer src="./config.js?v=boot-1"></script>
 <!-- SDK Mini App — локальная копия (webapp/vendor): telegram.org из России без VPN не открывается, и без SDK
      приложение не получало initData. Обновление: см. README «SDK Telegram». -->
-<script src="./vendor/telegram-web-app.js"></script>
+<script defer id="launch-sdk" src="./vendor/telegram-web-app.js"></script>
 <style>
 /* Mini App бота Reelseex — одностраничное приложение (app.js), моки для демо (demo.js), настройки (config.js).
    Базовые стили экранов здесь; системные цвета и навигация в navigation.css. В Telegram выбирается тема клиента, вне Telegram — системная. */
@@ -410,21 +410,40 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 .directory h2{margin:8px 0 24px}
 .directory-grid{clear:both}
 </style>
-<link rel="stylesheet" href="./navigation.css?v=ioshome1">
+<link rel="stylesheet" href="./navigation.css?v=astra-entry1">
 </head>
 <body>
-<main id="view" class="view"></main>
+<main id="view" class="view">
+  <div id="launch-shell" class="state" role="status" aria-live="polite">
+    <strong>ReelseeX</strong><p id="launch-copy">Открываем Студию…</p>
+    <button id="launch-retry" type="button" class="act" hidden>Обновить</button>
+    <noscript>Для работы Студии нужен JavaScript. Открой приложение в Telegram.</noscript>
+  </div>
+</main>
+<script>
+(() => {
+  const shell=document.getElementById("launch-shell"),retry=document.getElementById("launch-retry");
+  const recover=()=>{if(shell.isConnected){document.getElementById("launch-copy").textContent="Студия долго загружается. Можно попробовать ещё раз.";retry.hidden=false;}};
+  retry.addEventListener("click",()=>location.reload());
+  let sent=false;
+  window.reelseexSignalReady=()=>{const client=window.Telegram?.WebApp;if(!sent&&client){try{client.ready();sent=true;}catch{/* unsupported client */}}};
+  // This shell exists before deferred bundles run. Release Telegram's native splash as soon as the local SDK executes.
+  document.getElementById("launch-sdk").addEventListener("load",window.reelseexSignalReady,{once:true});
+  window.addEventListener("error",event=>{if(event.target?.id==="launch-app")recover();},true);
+  setTimeout(recover,7500);
+})();
+</script>
 <nav id="tabbar" class="tabbar" aria-label="Разделы" hidden></nav>
 <div id="toasts" role="status" aria-live="polite"></div>
-<script src="./admin.js?v=studio-keys-1"></script>
-<script src="./color.js?v=ree55-1"></script>
-<script src="./anime.js?v=ree66"></script>
-  <script src="./dictation.js?v=1"></script>
-<script src="./studio-keys.js?v=1"></script>
-<script src="./music-panel.js?v=ree64"></script>
-<script src="./mini-studio.js?v=ree66"></script>
-<script src="./motion-tools.js?v=2"></script>
-<script src="./demo.js?v=no-stars"></script>
-<script src="./app.js?v=ar-1"></script>
+<script defer src="./admin.js?v=studio-keys-1"></script>
+<script defer src="./color.js?v=ree55-1"></script>
+<script defer src="./anime.js?v=ree66"></script>
+  <script defer src="./dictation.js?v=1"></script>
+<script defer src="./studio-keys.js?v=1"></script>
+<script defer src="./music-panel.js?v=ree64"></script>
+<script defer src="./mini-studio.js?v=ree66"></script>
+<script defer src="./motion-tools.js?v=2"></script>
+<script defer src="./demo.js?v=no-stars"></script>
+<script defer id="launch-app" src="./app.js?v=astra-launch-1"></script>
 </body>
 </html>
