@@ -28,7 +28,10 @@
   const DEMO = !API || !inTelegram;
   function setApi(base) { API = base; try { sessionStorage.setItem("reelseex_api", base); } catch (e) { /* ignore */ } }
   const BOT = String(CFG.bot || "Reelseex_bot").replace(/^@/, "");
-  const DEMO_API = window.REELSEEX_DEMO || null;
+  // Start the authenticated profile fetch before the optional panels or guest fixtures execute.
+  let modulesDone=false;
+  const modulesReady=new Promise(done=>document.addEventListener("DOMContentLoaded",()=>{modulesDone=true;done();},{once:true}));
+  let bootRead=null, bootSlow=false, telegramInitialized=false;
   const TABS = [["studio-home","generation","Студия"],["montage","montage","Монтаж"],["trends","trends","Тренды"],["profile","profile","Профиль"]];
   // иконки таббара — свои SVG (обводка цветом текста), а не эмодзи: одинаковы на всех телефонах и красятся под тему
   const ICONS = {
@@ -221,13 +224,16 @@
     const deadline = performance.now() + timeout;
     const netError = {status: 0, error: "network", message: "Сервер не ответил. Проверь соединение и повтори."};
     for (const [index, base] of bases.entries()) {
+      if(init.signal?.aborted) throw netError;
       const remaining = deadline - performance.now();
       if (remaining <= 0) break;
       const controller = new AbortController();
+      const cancel=()=>controller.abort();
+      init.signal?.addEventListener("abort",cancel,{once:true});
       // Оставляем время запасным входам, даже если первый завис на CORS, TLS или чтении тела.
       const timer = setTimeout(() => controller.abort(), remaining / (bases.length - index));
       try {
-        const reply = await fetch(base + path, {...init, cache: "no-store", signal: controller.signal});
+        const reply = await fetch(base + path, {...init, credentials:"omit", redirect:"error", cache: "no-store", signal: controller.signal});
         const data = parseReply(reply.status, await reply.text());
         if (path === "/me" && (!data || typeof data.onboarded !== "boolean")) continue;
         if (base !== API) setApi(base);
@@ -236,6 +242,7 @@
         if (e && e.status !== undefined && !e.gateway) throw e;
       } finally {
         clearTimeout(timer);
+        init.signal?.removeEventListener("abort",cancel);
       }
     }
     throw netError;
@@ -244,6 +251,8 @@
     opts = opts || {};
     const method = opts.method || "GET";
     if (DEMO) {
+      if(!window.REELSEEX_DEMO) await modulesReady;
+      const DEMO_API=window.REELSEEX_DEMO;
       if (!DEMO_API) return Promise.reject({status: 0, error: "network", message: "Демо-режим недоступен: не загрузился demo.js"});
       return DEMO_API.request(method, path, opts.body);
     }
@@ -251,7 +260,7 @@
     const init = {method, headers};
     if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
     if (opts.file) { headers["Content-Type"] = "application/octet-stream"; init.body = opts.file; }
-    if (method === "GET") return readApi(path, init, opts.timeout || 16000);
+    if (method === "GET") return readApi(path, {...init,signal:opts.signal}, opts.timeout || 16000);
     // При потере ответа исход операции неизвестен. Повтор может создать второй заказ или списание.
     const controller = opts.timeout ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), opts.timeout) : null;
@@ -499,7 +508,10 @@
     } else if (!S.me) {
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(h("div", {class: "top"}, [h("div", null, [brandMark(), h("div", {class: "sub"}, ["загружаю…"])])]));
-      view.appendChild(skeleton(5));
+      if(bootSlow){
+        view.appendChild(stateBox("⏳","Подключаемся к Студии","Профиль ещё загружается. Можно подождать или попробовать снова, не закрывая Telegram.",[
+          h("button",{class:"act",onclick:()=>boot()},["Попробовать снова"])]));
+      }else view.appendChild(skeleton(5));
     } else if (!S.me.onboarded && S.card?.type !== "keys" && !(S.storyVisit && ["reality", "generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(renderOnboarding());
@@ -510,8 +522,7 @@
       renderTabbar(bar);
       view.appendChild(h("div",{class:"quick-nav"},[
         h("button",{onclick:showSections,"aria-haspopup":"dialog"},[icon("directory"), "Все разделы"]),
-        h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."]),
-        astraButton()
+        h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."])
       ]));
       if (DEMO) view.appendChild(h("div", {class: "demo-note"}, [inTelegram ? "Демо-режим: адрес API не задан в config.js" : "Демо-режим: данные ненастоящие, запросов в сеть нет"]));
       if (S.card) { view.appendChild(renderCard(S.card)); back = closeCard; }
@@ -525,26 +536,31 @@
     applyButtons(view);
     if(!document.querySelector(".directory[open]"))applyBack(back);
   }
-  function astraDoor() {
-    const lang = tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru";
-    const en = /^en(\b|[-_])/i.test(lang);
-    return {en,title: en ? "Astra Director Pro" : "Astra Режиссёр Pro",
-      action: en ? "Check access in Telegram" : "Проверить доступ в Telegram",
-      note: en ? "Check whether your Telegram account can use directing. Opening the chat does not start an order or charge credits."
-               : "В личном чате бот покажет, доступна ли тебе режиссура. При проверке заказ не создаётся и кредиты не списываются."};
-  }
-  function astraButton(){
-    return h("button",{class:"act","aria-haspopup":"dialog",onclick:showAstraDoor},[astraDoor().title]);
-  }
-  function showAstraDoor(){
-    const a=astraDoor(),back=BTN.back;
-    const dialog=h("dialog",{class:"directory","aria-labelledby":"astra-door-title"},[
-      h("h2",{id:"astra-door-title"},[a.title]),h("p",{},[a.note]),
-      h("button",{class:"act",onclick:()=>{dialog.close();openBot("astrapro");}},[a.action]),
-      h("button",{class:"act",onclick:()=>dialog.close()},[a.en?"Close":"Закрыть"])]);
-    const dismiss=()=>dialog.close();
-    dialog.addEventListener("close",()=>{dialog.remove();if(BTN.back===dismiss)applyBack(back);},{once:true});
-    document.body.appendChild(dialog);dialog.showModal();applyBack(dismiss);
+  function astraButton(compact=false){
+    const en=/^en(?:$|[-_])/i.test(tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru");
+    const txt=(ru,eng)=>en?eng:ru;
+    // Never trust a deep link or guest mock for this flag. The bot rechecks on entering.
+    const mode=DEMO?"guest":S.me?.astra_director_mode;
+    const project=mode==="project" || mode==="choice";
+    const ready=project || mode==="owner_demo";
+    const note=project
+      ?txt("Из твоих кадров: раскадровка и монтаж. Цену увидишь до подтверждения.","A storyboard and edit from your footage. Review the price before confirming.")
+      :mode==="owner_demo"?txt("Закрытый тест на готовом клипе. Свои видео не принимаются. Бесплатно.","Private test on a fixed clip. No personal uploads or charge.")
+      :mode==="guest"?txt("Это демо Студии. Режиссура здесь не запускается.","This is a Studio preview. Directing is unavailable here.")
+      :mode==="unavailable"?txt("Для этого аккаунта режиссура пока недоступна. Кредиты не списаны.","Directing is not available for this account. No credits charged.")
+      :txt("Не удалось подтвердить доступ. Заказ не создан, кредиты не списаны.","Access could not be verified. No order created or credits charged.");
+    const title=txt("Astra Режиссёр Pro","Astra Director Pro");
+    const hint=h("small",{class:"astra-command",hidden:true},[txt("Если чат открылся без ответа, отправь ","If the chat opens without a reply, send "),h("code",null,["/start astrapro"])]);
+    const url="https://t.me/"+BOT+"?start=astrapro";
+    const action=ready?h("a",{class:"astra-action",href:url,target:"_blank",rel:"noopener noreferrer",onclick:(e)=>{
+      hint.hidden=false;
+      if(typeof tg?.openTelegramLink==="function"){
+        try {tg.openTelegramLink(url,{force_request:true});e.preventDefault();} catch { /* anchor retains the exact payload */ }
+      }
+    }},[mode==="owner_demo"?txt("Открыть тест в чате","Open test in chat"):txt("Открыть режиссуру в чате","Open directing in chat"),h("span",{"aria-hidden":"true"},["↗"])]):null;
+    return h("section",{class:"astra-feature"+(compact?" astra-compact":""),"aria-label":title},[
+      h("span",{class:"astra-eyebrow"},[txt("МОНТАЖ / РЕЖИССУРА","EDITING / DIRECTION")]),
+      h("strong",{class:"astra-title"},[title]),h("p",{class:"astra-description"},[note]),action,hint]);
   }
   function showSections() {
     const list=h("div",{class:"directory-groups"});
@@ -558,18 +574,19 @@
       list.append(details);
       return (label,action)=>{
         details.hidden=false;
-        body.append(h("button",{onclick:()=>{dialog.close();action();}},[label]));
+        if(typeof label!=="string")body.append(label);
+        else body.append(h("button",{onclick:()=>{dialog.close();action();}},[label]));
       };
     }
     const visual=group("Видео и фото",true), edit=group("Монтаж и эффекты"),
       sound=group("Музыка и речь"), ideas=group("Тренды и авторы"), work=group("Мои работы"),
       account=group("Профиль и помощь");
     const card=(add,label,tab,type,props={})=>add(label,()=>go(tab,{type,...props}));
+    visual(astraButton(true)); edit(astraButton(true));
     visual("Замена героя",()=>go("generation"));
     visual("Дополнить реальность",()=>go("reality"));
     card(visual,"Аниме · галерея","generation","anime");
     edit("Монтаж",()=>go("montage"));
-    edit(astraDoor().title+" · Telegram",()=>openBot("astrapro"));
     card(edit,"Цвет по референсу","montage","color");
     ideas("Тренды и разбор",()=>go("trends"));
     ideas("Тренд-звуки",()=>go("sounds"));
@@ -586,6 +603,7 @@
       dialog.appendChild(loading);
       Promise.allSettled([
         S.me.mini_studio_enabled ? api("/mini-studio/models").then(({models})=>{
+          for(const model of models)if(model.modes?.length)card(visual,model.name,"generation","mini-studio",{model:model.id});
           for(const [kind,label] of [["video","Создать видео"],["image","Создать фото"]]){
             if(models.some(m=>m.modes.some(mode=>mode.id.endsWith(kind) || mode.id===kind+"-edit")))
               card(visual,label,"generation","mini-studio",{kind});
@@ -628,6 +646,7 @@
     return h("div",{class:"studio-home"},[
       h("div",{class:"studio-kicker"},["ReelseeX"]),
       h("h1",null,["Студия"]),
+      astraButton(),
       h("button",{class:"feature-swap",onclick:()=>go("generation")},[
         h("img",{src:"./assets/swap-frames.svg",alt:"",width:320,height:120}),
         h("span",{class:"feature-copy"},[h("strong",null,["Заменить героя"]),
@@ -664,7 +683,17 @@
       default: return renderTrendsTab();
     }
   }
+  const cardModule={audio:"mountMusicPanel",media:"openMotionTools",keys:"openStudioKeys","mini-studio":"openMiniStudio",anime:"openAnimePanel",color:"openColorPanel",admin:"openOwnerPanel"};
   function renderCard(card) {
+    const dependency=cardModule[card.type];
+    if(dependency && !window[dependency]){
+      if(!modulesDone && !card.modulePending){
+        card.modulePending=true;
+        modulesReady.then(()=>{if(S.card===card)render();});
+      }
+      return stateBox("⏳",modulesDone?"Инструмент не загрузился":"Загружаем инструмент…",null,[
+        h("button",{class:"act",onclick:()=>location.reload()},["Обновить"])]);
+    }
     switch (card.type) {
       case "promo": return trialPromoEntry();
       case "help": return section("Помощь",[
@@ -680,7 +709,8 @@
         cleanup: fn => { card.back = fn; card.cleanup = fn; }
       })) : stateBox("🔒", "Открой из Telegram");
       case "mini-studio": return (card.panel ||= window.openMiniStudio({
-        h, api, onPaid:reloadMe, confirm: confirmDialog, initialKind:card.kind, draft: (S.miniStudioDraft ||= {}),
+        h, api, onPaid:reloadMe, confirm: confirmDialog, initialKind:card.kind, initialModel:card.model,
+        draft: card.model ? ((S.modelDrafts ||= Object.create(null))[card.model] ||= {}) : (S.miniStudioDraft ||= {}),
         upload: async file => {
           const reply = await fetch(API + "/mini-studio/references", {
             method: "POST", body: file, signal: AbortSignal.timeout(90000),
@@ -822,6 +852,7 @@
     const headers = {Authorization: "tma " + tg.initData};
     const tools = () => motionCatalog ? Promise.resolve(motionCatalog) : loadMotionCatalog();
     tools().then(catalog => {
+      if(tool && !catalog.some(m=>m.id===tool)){box.textContent="Выбранный инструмент сейчас недоступен. Заказ не создан.";return;}
       box.replaceChildren(window.openMotionTools({
         catalog, initialTool:tool, canOrder: () => true, onPaid: reloadMe,
         request: async (path, options = {}) => {
@@ -922,7 +953,7 @@
     const M = S.montage;
     const box = h("div");
     box.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, ["Монтаж"]), h("div", {class: "sub"}, ["нет текущего монтажа"])]), creditsBadge()]));
-    box.appendChild(stateBox("📥", "Добавь видео — смонтирую", "Добавь видео кнопкой или пришли в чат с ботом (до " + LIMITS.clips + "). Выбери трек из библиотеки или добавь звук в Instagram после экспорта.",
+    box.appendChild(stateBox("📥", "Добавь видео — смонтирую", (/^en(?:$|[-_])/i.test(tg?.initDataUnsafe?.user?.language_code || navigator.language) ? "Turn your own clips into one edit. Add up to "+LIMITS.clips+" videos, then choose a style and music." : "Собери один ролик из своих клипов. Добавь видео кнопкой или пришли в чат с ботом (до " + LIMITS.clips + "). Выбери трек из библиотеки или добавь звук в Instagram после экспорта."),
       [h("button", {class: "act primary", disabled: M.busy || M.uploading, onclick: pickFiles}, ["➕ Добавить видео"]),
         h("button", {class: "act", disabled: M.busy || M.uploading, onclick: newMontage}, ["Новый монтаж"]), h("button", {class: "act", onclick: () => openBot()}, ["Открыть чат"])]));
     if (M.uploads.length) box.appendChild(section("Загрузка", renderUploadRows()));
@@ -2027,6 +2058,10 @@
     card.back=card.cleanup=music.cleanup;
     api("/music/catalog").then(data=>{
       if(S.card!==card)return;
+      if(tool && (!data.available || (tool==="audio-song" ? !window.musicSongTool?.(data) : ![...(data.tools||[]),...(data.audio_tools||[])].some(m=>m.id===tool)))){
+        panel.querySelector("#music-form").hidden=true;panel.querySelector("#music-catalog-details").hidden=true;
+        panel.querySelector("#music-title").textContent="Выбранный инструмент сейчас недоступен. Заказ не создан.";return;
+      }
       music.catalog(data);
       if(tool==="audio-song")return music.startSong();
       const select=panel.querySelector("#music-model");
@@ -2367,6 +2402,7 @@
     try {
       const me = await api("/me");
       if (!me) return;
+      const modeChanged = me.astra_director_mode !== S.me?.astra_director_mode;
       const changed = me.credits !== S.me?.credits || me.paid_credits !== S.me?.paid_credits;
       S.me = me;
       if (S.montage.cur) S.montage.cur.credits = me.credits;
@@ -2377,7 +2413,7 @@
         S.profile.ledger = undefined;
         if (S.profile.ledgerOpen) loadLedger();
       }
-      if (!S.card && (S.tab === "profile" || (changed && ["generation", "montage"].includes(S.tab)))) render();
+      if (!S.card && (S.tab === "profile" || (modeChanged && S.tab === "studio-home") || (changed && ["generation", "montage"].includes(S.tab)))) render();
     }
     catch (e) { if (e.status === 401) showAuth(); }
   }
@@ -2447,8 +2483,8 @@
     return out.join("\n");
   }
   async function boot() {
-    initTelegram();
-    if (!window.REELSEEX && (inTelegram || launchedByTelegram)) {
+    if(!telegramInitialized){telegramInitialized=true;initTelegram();}
+    if ((!window.REELSEEX || !API) && (inTelegram || launchedByTelegram)) {
       // A missed config.js on a real launch must not display fictional credits/orders.
       S.fatal = () => stateBox("⚠️", "Не загрузились настройки Студии", "Обнови приложение, чтобы открыть свой профиль.", [
         h("button", {class: "act", onclick: () => location.reload()}, ["Обновить"])]);
@@ -2461,13 +2497,20 @@
          h("details", {class: "diag"}, [h("summary", null, ["Техническая информация"]), h("pre", null, [launchDiag()])])]);
       render(); return;
     }
-    render();
-    try { S.me = await api("/me", {timeout: 10000}); }
-    catch (e) {
+    bootRead?.abort();
+    const attempt=new AbortController(); bootRead=attempt;
+    S.fatal=null;bootSlow=false;render();
+    const slow=setTimeout(()=>{if(bootRead===attempt && !S.me){bootSlow=true;render();}},2200);
+    try {
+      const me=await api("/me", {timeout:10000,signal:attempt.signal});
+      if(bootRead!==attempt)return;
+      S.me=me;
+    } catch (e) {
+      if(bootRead!==attempt)return;
       if (e.status === 401) { showAuth(); return; }
       S.fatal = () => errorBox(e, () => { S.fatal = null; boot(); });
       render(); return;
-    }
+    } finally {clearTimeout(slow);if(bootRead===attempt){bootRead=null;bootSlow=false;}}
     const r = initialRoute();
     S.storyVisit = r?.card?.type === "story";
     if (!S.me.onboarded && !S.storyVisit && !["admin", "keys"].includes(r?.card?.type)) { S.tab = "trends"; render(); return; }
@@ -2485,7 +2528,7 @@
     S.tab = S.montage.cur ? "montage" : "studio-home";
     render();
   }
-  if (!DEMO) window.mountReelseexDictation?.({
+  if (!DEMO) modulesReady.then(()=>window.mountReelseexDictation?.({
     identity: () => S.me?.id,
     recognize: async (blob,signal) => {
       const r=await fetch(API+"/mini-studio/dictation", {method:"POST",body:blob,signal,
@@ -2493,6 +2536,6 @@
         headers:{Authorization:"tma "+tg.initData,"Content-Type":blob.type}});
       return parseReply(r.status,await r.text());
     },
-  });
+  }));
   boot();
 })();

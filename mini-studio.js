@@ -1,6 +1,7 @@
 "use strict";
 
-window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, initialKind, onPaid}) {
+window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, initialKind, initialModel, onPaid}) {
+  const lang=/^en(?:$|[-_])/i.test(window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || navigator.language || "ru")?"en":"ru";
   const panel = h("div", {class: "anime-panel"});
   const labels = {
     "text-to-video": "Видео по описанию", "image-to-video": "Оживить фото",
@@ -54,6 +55,9 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
   function syncMode() {
     const current = rule();
     if (!current) return;
+    modelHint.textContent = current.entry_guide?.[lang] || selected().entry_guide?.[lang] || selected().description || "";
+    modelHint.hidden = !modelHint.textContent;
+    if(modelHint.textContent)prompt.placeholder=lang==="en"?"Describe what you want to make or change…":"Что должно появиться или измениться в кадре?";
     const limit = current.provider_prompt_max ?? current.prompt_max ?? 50000;
     promptHint.textContent = "Studio · до 50 000 символов. Для этой модели · до " +
       limit.toLocaleString("ru-RU") + " символов.";
@@ -71,8 +75,7 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
   }
   function syncModel(preferred) {
     const current = selected();
-    modelHint.textContent = current.description || "";
-    modelHint.hidden = !current.description;
+
     options(mode, current.modes.map(item => item.id), preferred, value => labels[value]);
     syncMode();
   }
@@ -171,10 +174,17 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
     limits = data.upload_limits;
     if (!models.length) { info.textContent = "Студия временно недоступна."; return; }
     const pending = draft.pending;
-    const first = initialKind && models.find(item=>item.modes.some(m=>m.id.endsWith(initialKind)||m.id===initialKind+"-edit"));
-    const saved=pending || (first && !models.some(m=>m.id===draft.options?.model &&
-      m.modes.some(mode=>mode.id.endsWith(initialKind)||mode.id===initialKind+"-edit")) ? null : draft.options);
-    options(model, models.map(item => item.id), saved?.model || first?.id, id => models.find(item => item.id === id).name);
+    const exact=initialModel && models.find(m=>m.id===initialModel);
+    if(initialModel && !exact){info.textContent=lang==="en"?"Selected model is unavailable. No order created.":"Выбранная модель сейчас недоступна. Заказ не создан.";return;}
+    if(exact)models=[exact]; // Keep this named form and its pending quote bound to the same model.
+    const first = exact || initialKind && models.find(item=>item.modes.some(m=>m.id.endsWith(initialKind)||m.id===initialKind+"-edit"));
+    // A named entry has an exact model but no initialKind. Validate its draft against
+    // that model directly; the broad category filter applies only to category entries.
+    const compatible = exact ? draft.options?.model === exact.id :
+      !first || models.some(m => m.id === draft.options?.model &&
+        m.modes.some(mode => mode.id.endsWith(initialKind) || mode.id === initialKind + "-edit"));
+    const saved = pending || (compatible ? draft.options : null);
+    options(model, models.map(item => item.id), exact?.id || saved?.model || first?.id, id => models.find(item => item.id === id).name);
     draft.pending = null;
     syncModel(saved?.mode);
     if(!pending && saved && saved.model===model.value && saved.mode===mode.value){

@@ -277,7 +277,7 @@ window.mountMusicPanel = function (root, {api, signedIn, onSignIn, onPaid, track
     $("music-consent").hidden=!upload;
     $("music-current-tool").textContent=song ?
       (mode==="cover"?musicText("Напой мотив или загрузи запись. Получишь два варианта песни в выбранном стиле."):musicText("Выбери секунду в записи. Suno предложит два продолжения и подберёт их длину."))+
-      musicText(" Тембр голоса может измениться.") : musicText(tool.description);
+      musicText(" Тембр голоса может измениться.") : (tool.entry_guide?.[globalThis.ReelseexLocale?.lang || (/^en(?:$|[-_])/i.test(window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || navigator.language)?"en":"ru")] || musicText(tool.description));
     $("music-title").textContent=song?musicText("Песня из аудио"):musicText("Музыка и речь");
     $("music-lyrics").required=mode==="lyrics";
     $("music-style").required=song||["song","instrumental"].includes(mode);

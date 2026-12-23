@@ -410,7 +410,7 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 .directory h2{margin:8px 0 24px}
 .directory-grid{clear:both}
 </style>
-<link rel="stylesheet" href="./navigation.css?v=astra-entry1">
+<link rel="stylesheet" href="./navigation.css?v=astra-flow-2">
 </head>
 <body>
 <main id="view" class="view">
@@ -430,20 +430,20 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
   // This shell exists before deferred bundles run. Release Telegram's native splash as soon as the local SDK executes.
   document.getElementById("launch-sdk").addEventListener("load",window.reelseexSignalReady,{once:true});
   window.addEventListener("error",event=>{if(event.target?.id==="launch-app")recover();},true);
-  setTimeout(recover,7500);
+  setTimeout(recover,2200);
 })();
 </script>
 <nav id="tabbar" class="tabbar" aria-label="Разделы" hidden></nav>
 <div id="toasts" role="status" aria-live="polite"></div>
+<script defer id="launch-app" src="./app.js?v=model-entry-1"></script>
 <script defer src="./admin.js?v=studio-keys-1"></script>
 <script defer src="./color.js?v=ree55-1"></script>
 <script defer src="./anime.js?v=ree66"></script>
   <script defer src="./dictation.js?v=1"></script>
 <script defer src="./studio-keys.js?v=1"></script>
-<script defer src="./music-panel.js?v=ree64"></script>
-<script defer src="./mini-studio.js?v=ree66"></script>
-<script defer src="./motion-tools.js?v=2"></script>
+<script defer src="./music-panel.js?v=model-entry-1"></script>
+<script defer src="./mini-studio.js?v=model-entry-2"></script>
+<script defer src="./motion-tools.js?v=model-entry-1"></script>
 <script defer src="./demo.js?v=no-stars"></script>
-<script defer id="launch-app" src="./app.js?v=astra-launch-1"></script>
 </body>
 </html>

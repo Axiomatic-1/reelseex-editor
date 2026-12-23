@@ -64,7 +64,8 @@ window.openMotionTools = ({catalog, initialTool, request, download, canOrder, on
   function selectTool() {
     clearQuote();
     const tool = catalog.find(item => item.id === toolSelect.value);
-    requirements.textContent = motionText(tool.note) + motionText(" Длина материала от ") + tool.min_seconds + motionText(" до ") + tool.max_seconds + motionText(" с.");
+    const lang=globalThis.ReelseexLocale?.lang || (/^en(?:$|[-_])/i.test(window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || navigator.language)?"en":"ru");
+    requirements.textContent = (tool.entry_guide?.[lang] ? tool.entry_guide[lang]+" " : "") + motionText(tool.note) + motionText(" Длина материала от ") + tool.min_seconds + motionText(" до ") + tool.max_seconds + motionText(" с.");
     pickers = tool.sources.map(kind => {
       const [label, accept, limit] = formats[kind];
       const input = node("input");
