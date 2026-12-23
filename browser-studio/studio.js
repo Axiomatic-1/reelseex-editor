@@ -1,8 +1,16 @@
 "use strict";
+// Localize product copy only; never translate keys, prompt values, account names or file names.
+const studioText = v => globalThis.ReelseexLocale?.t(v) ?? v;
+const studioFormat = globalThis.ReelseexLocale?.format || "ru-RU";
 const root = "/web-studio/";
 const $ = id => document.getElementById(id);
-const modes = {"text-to-video":"Видео по описанию", "image-to-video":"Оживить фото", "reference-to-video":"Видео с референсами",
-  "video-edit":"Изменить видео", "text-to-image":"Изображение по описанию", "image-edit":"Изменить изображение"};
+
+// Translate only the authored hint; the prompt value may contain a restored draft.
+const promptField = $("prompt");
+if (globalThis.ReelseexLocale?.lang === "en" && promptField?.hasAttribute("placeholder"))
+  promptField.placeholder = studioText(promptField.placeholder);
+const modes = {"text-to-video":studioText("Видео по описанию"), "image-to-video":studioText("Оживить фото"), "reference-to-video":studioText("Видео с референсами"),
+  "video-edit":studioText("Изменить видео"), "text-to-image":studioText("Изображение по описанию"), "image-edit":studioText("Изменить изображение")};
 const state = {models:[], monthlyPlans:[], uploadLimits:{}, account:null, auth:{}, enabled:false, kind:"all", pending:null, busy:false};
 let selection = {};
 let topupReturn = null;
@@ -35,13 +43,13 @@ if(canShowPlanEntry()){
 const node=(tag,text,cls)=>{const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(cls)e.className=cls; return e;};
 const button=(text,action,cls="outline")=>{const e=node("button",text,cls);e.type="button";e.addEventListener("click",action);return e;};
 const project=text=>{$("project-status").textContent=text;};
-const money = n => new Intl.NumberFormat("ru").format(n) + " кр.";
-const rubles = new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB"});
-const localDate = new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"});
+const money = n => new Intl.NumberFormat(studioFormat).format(n) + studioText(" кр.");
+const rubles = new Intl.NumberFormat(studioFormat,{style:"currency",currency:"RUB"});
+const localDate = new Intl.DateTimeFormat(studioFormat,{dateStyle:"medium",timeStyle:"short"});
 
 async function api(path, options={}) {
   const request = {...options, credentials:"same-origin", cache:"no-store", headers:{...options.headers}};
-  if((telegramMiniApp || isTelegramSurface()) && path.startsWith("payments/")) request.headers["X-Reelseex-Surface"]="telegram-mini-app";
+  if((telegramMiniApp || isTelegramSurface()) && (path==="account" || path.startsWith("payments/"))) request.headers["X-Reelseex-Surface"]="telegram-mini-app";
   if (state.account?.csrf && request.method && request.method!=="GET") request.headers["X-CSRF-Token"]=state.account.csrf;
   if (options.json!==undefined) {request.headers["Content-Type"]="application/json";request.body=JSON.stringify(options.json);}
   const reply=await fetch(root+path,request);
@@ -54,13 +62,13 @@ async function api(path, options={}) {
       if(planEntry && !telegramMiniApp){
         $("topup-dialog").close();
         renderPlanEntry(cabinetSessionExpired ?
-          "Сессия кабинета истекла. Открой «Баланс» в боте и получи новую личную ссылку." :
-          "Сессия истекла. Выбранный пакет сохранён — войди снова.");
+          studioText("Сессия кабинета истекла. Открой «Баланс» в боте и получи новую личную ссылку.") :
+          studioText("Сессия истекла. Выбранный пакет сохранён — войди снова."));
       }else showLogin();
     }
     if(reply.status===402 && !telegramMiniApp && state.account?.telegram && !path.startsWith("payments/"))
       requestTopup();
-    throw Object.assign(new Error(data.message || "Не удалось выполнить запрос."),{status:reply.status,code:data.error});
+    throw Object.assign(new Error((globalThis.ReelseexLocale?.error(data.message,reply.status,data.error) || data.message) || studioText("Не удалось выполнить запрос.")),{status:reply.status,code:data.error});
   }
   return reply.json();
 }
@@ -71,7 +79,7 @@ function showLogin() {
   const labels={telegram:"Telegram",google:"Google"};
   const unavailable=Object.entries(labels).filter(([p])=>!state.auth[p]).map(([,label])=>label);
   for (const p in labels) $(p+"-login").disabled=!state.auth[p];
-  $("login-status").textContent=unavailable.length ? "Вход через "+unavailable.join(" и ")+" пока недоступен.":"";
+  $("login-status").textContent=unavailable.length ? studioText("Вход через ")+unavailable.join(studioText(" и "))+studioText(" пока недоступен."):"";
   if (!$("login-dialog").open) $("login-dialog").showModal();
 }
 const draftKey="reelseex-studio-auth-draft";
@@ -114,7 +122,7 @@ function options(id, values, desired) {
 }
 const currentModel=()=>state.models.find(item=>item.id===$("model").value);
 const currentMode=()=>currentModel()?.modes.find(item=>item.id===$("mode").value);
-const resolutionLabel=value=>({"4k":"4K","2k-upscale":"2K · апскейл"}[value] || value);
+const resolutionLabel=value=>({"4k":"4K","2k-upscale":studioText("2K · апскейл")}[value] || value);
 
 function syncResolution(desired) {
   const mode=currentMode();
@@ -146,21 +154,21 @@ function referenceMime(file) {
 function referenceProblem(files, rule, requireMinimum=false) {
   const videos=files.filter(file=>referenceMime(file)==="video/mp4").length;
   if(videos && !rule.videos[1] && rule.video_resolutions)
-    return "Видеореференсы доступны в "+rule.video_resolutions.join(", ")+".";
+    return studioText("Видеореференсы доступны в ")+rule.video_resolutions.join(", ")+".";
   if(files.length>rule.max_files || (requireMinimum && files.length<rule.min_files))
-    return "Количество референсов: "+rule.min_files+"–"+rule.max_files+".";
+    return studioText("Количество референсов: ")+rule.min_files+"–"+rule.max_files+".";
   if(videos>rule.videos[1] || (requireMinimum && videos<rule.videos[0]))
-    return "Проверь число видео MP4. Допустимо от "+rule.videos[0]+" до "+rule.videos[1]+".";
+    return studioText("Проверь число видео MP4. Допустимо от ")+rule.videos[0]+studioText(" до ")+rule.videos[1]+".";
   const images=files.length-videos;
   if(images>rule.images[1] || (requireMinimum && images<rule.images[0]))
-    return "Проверь число изображений. Допустимо от "+rule.images[0]+" до "+rule.images[1]+".";
+    return studioText("Проверь число изображений. Допустимо от ")+rule.images[0]+studioText(" до ")+rule.images[1]+".";
   const types=referenceTypes(rule);
   for(const file of files) {
     const type=referenceMime(file);
-    if(!types.includes(type))return "Этот формат не подходит для выбранного режима: "+file.name+".";
-    if(!file.size)return "Пустой файл. Выбери другой.";
+    if(!types.includes(type))return studioText("Этот формат не подходит для выбранного режима: ")+file.name+".";
+    if(!file.size)return studioText("Пустой файл. Выбери другой.");
     const maxMB=state.uploadLimits[type];
-    if(file.size>maxMB*1024*1024)return "Файл "+file.name+" превышает лимит "+maxMB+" МБ.";
+    if(file.size>maxMB*1024*1024)return studioText("Файл ")+file.name+studioText(" превышает лимит ")+maxMB+studioText(" МБ.");
   }
   return "";
 }
@@ -174,33 +182,33 @@ function renderReferences() {
   const formats=[];
   if(rule.images[1]){
     const minimum=rule.videos[1]?rule.images[0]:Math.max(rule.images[0],rule.min_files);
-    formats.push("Фото "+minimum+"–"+rule.images[1]);
+    formats.push(studioText("Фото ")+minimum+"–"+rule.images[1]);
   }
   if(rule.videos[1])formats.push("MP4 "+rule.videos.join("–")+
-    (rule.video_seconds?.length ? " ("+rule.video_seconds.join("–")+" с)" : ""));
+    (rule.video_seconds?.length ? " ("+rule.video_seconds.join("–")+studioText(" с)") : ""));
   $("ref-hint").textContent=state.account ?
-    (currentMode()?.input_hint || formats.join(" · ")+". Выбери или перетащи файлы. Загрузим при расчёте.")+
-    (rule.videos[1] ? " Видео H.264, 24–60 кадров/с, каждая сторона 700–4096 px, до "+state.uploadLimits["video/mp4"]+" МБ." :
-      rule.video_resolutions ? " Видеореференсы доступны в "+rule.video_resolutions.join(", ")+".":"") :
-    "Войди, чтобы добавить файлы и рассчитать стоимость.";
+    (studioText(currentMode()?.input_hint) || formats.join(" · ")+studioText(". Выбери или перетащи файлы. Загрузим при расчёте."))+
+    (rule.videos[1] ? studioText(" Видео H.264, 24–60 кадров/с, каждая сторона 700–4096 px, до ")+state.uploadLimits["video/mp4"]+studioText(" МБ.") :
+      rule.video_resolutions ? studioText(" Видеореференсы доступны в ")+rule.video_resolutions.join(", ")+".":"") :
+    studioText("Войди, чтобы добавить файлы и рассчитать стоимость.");
   $("ref-files").textContent=Array.from(input.files,file=>file.name+" · "+
-    (file.size<1048576 ? Math.ceil(file.size/1024)+" КБ" : (file.size/1048576).toFixed(1)+" МБ")).join("\n");
+    (file.size<1048576 ? Math.ceil(file.size/1024)+studioText(" КБ") : (file.size/1048576).toFixed(1)+studioText(" МБ"))).join("\n");
   $("clear-refs").hidden=!input.files.length;
   $("clear-refs").disabled=input.disabled;
 }
 function updateCheckout() {
-  $("submit").textContent=state.busy ? (state.pending?"Отправляем…":"Считаем…") :
-    state.pending ? "Повторить отправку · "+money(state.pending.price) :
-    state.account ? "Рассчитать стоимость" : "Войти для расчёта";
-  $("checkout-hint").textContent=state.pending ? "Сначала проверь историю заказа в кабинете." :
-    !state.enabled ? "Только расчёт. Запуск с сайта пока недоступен." :
-    "Расчёт бесплатный. Списание только после подтверждения.";
+  $("submit").textContent=state.busy ? (state.pending?studioText("Отправляем…"):studioText("Считаем…")) :
+    state.pending ? studioText("Повторить отправку · ")+money(state.pending.price) :
+    state.account ? studioText("Рассчитать стоимость") : studioText("Войти для расчёта");
+  $("checkout-hint").textContent=state.pending ? studioText("Сначала проверь историю заказа в кабинете.") :
+    !state.enabled ? studioText("Только расчёт. Запуск с сайта пока недоступен.") :
+    studioText("Расчёт бесплатный. Списание только после подтверждения.");
 }
 function resetPendingForEdit() {
   if(!state.pending)return;
   state.pending=null;
   updateCheckout();
-  project("Параметры изменены. Перед новым запуском проверь историю предыдущего заказа.");
+  project(studioText("Параметры изменены. Перед новым запуском проверь историю предыдущего заказа."));
 }
 function syncMode(useSelection=true) {
   const mode=currentMode();
@@ -218,7 +226,7 @@ function syncMode(useSelection=true) {
   duration.max=allowed.at(-1) ?? "";
   const defaultDuration=mode.default_duration ?? (allowed.includes(5)?5:allowed[0]);
   duration.value=duration.disabled?"":(allowed.includes(Number(prior.duration))?prior.duration:defaultDuration);
-  $("duration-hint").textContent=fromSource?"Как у исходника":allowed.length?duration.min+"–"+duration.max+" с":"";
+  $("duration-hint").textContent=fromSource?studioText("Как у исходника"):allowed.length?duration.min+"–"+duration.max+studioText(" с"):"";
   $("duration-row").hidden=!mode.durations.length;
   const audio=mode.audio || [];
   $("audio-row").hidden=!audio.length;
@@ -230,45 +238,45 @@ function syncMode(useSelection=true) {
   $("refs").value="";
   renderReferences();
   const limit = mode.provider_prompt_max ?? mode.prompt_max ?? 50000;
-  $("prompt-limit").textContent = "Studio · до 50 000 символов. Для этой модели · до " +
-    limit.toLocaleString("ru-RU") + " символов.";
+  $("prompt-limit").textContent = studioText("Studio · до 50 000 символов. Для этой модели · до ") +
+    limit.toLocaleString(studioFormat) + studioText(" символов.");
   updateEstimate();
 }
 function syncModel(desired) {
   const m=currentModel();
   $("model-hint").hidden=!m?.description;
-  $("model-hint").textContent=m?.description || "";
+  $("model-hint").textContent=studioText(m?.description) || "";
   options("mode",(m?.modes || []).map(x=>[x.id,modes[x.id] || x.id]),desired);
   syncMode();
 }
 function updateEstimate() {
   const m=currentModel(), rule=currentMode();
-  if(!m || !rule){$("estimate").textContent="Каталог временно недоступен.";return;}
+  if(!m || !rule){$("estimate").textContent=studioText("Каталог временно недоступен.");return;}
   const size=rule.upscales?.[$("resolution").value]?.[$("ratio").value];
   const quality=$("quality-hint");
   quality.hidden=!size;
-  quality.textContent=size?`${size[0]}×${size[1]}. Апскейл после генерации в 1080p.`:"";
+  quality.textContent=size?`${size[0]}×${size[1]}${studioText(". Апскейл после генерации в 1080p.")}`:"";
   if(rule.id==="video-edit"){
-    $("estimate").textContent="Цена учитывает длительность исходного видео. Загрузи файл для точного расчёта.";
+    $("estimate").textContent=studioText("Цена учитывает длительность исходного видео. Загрузи файл для точного расчёта.");
     return;
   }
   const duration=$("duration");
   const allowed=rule.durations;
   duration.setCustomValidity(!allowed.length || allowed.includes(duration.valueAsNumber)?"":
-    "Выбери длительность в секундах. Доступно: "+allowed.join(", ")+".");
-  if(!duration.validity.valid){$("estimate").textContent="Укажи допустимую длину для расчёта.";return;}
+    studioText("Выбери длительность в секундах. Доступно: ")+allowed.join(", ")+".");
+  if(!duration.validity.valid){$("estimate").textContent=studioText("Укажи допустимую длину для расчёта.");return;}
   const resolution=$("resolution").value;
   const mult={"4K":2,"4k":4}[resolution]||1;
   const seconds=allowed.length?duration.valueAsNumber:1;
   const price=rule.prices?.[resolution]?.[seconds];
   if(rule.prices && price==null){
-    $("estimate").textContent="Точную цену покажет расчёт перед запуском.";
+    $("estimate").textContent=studioText("Точную цену покажет расчёт перед запуском.");
     return;
   }
   const estimate=price ?? (rule.credit_rates?.[resolution] ?? m.credit_rate) * mult * seconds;
-  $("estimate").textContent=(state.account && m.available?"Ориентир: ":"Пример: ")+money(estimate)+
-    (referenceRule(rule).videos[1]?" без входного видео.":" за выбранные настройки.")+
-    (m.available?"":" Модель не подключена на этом стенде.");
+  $("estimate").textContent=(state.account && m.available?studioText("Ориентир: "):studioText("Пример: "))+money(estimate)+
+    (referenceRule(rule).videos[1]?studioText(" без входного видео."):studioText(" за выбранные настройки."))+
+    (m.available?"":studioText(" Модель не подключена на этом стенде."));
 }
 function renderModels() {
   const list=$("model-list");
@@ -281,38 +289,38 @@ function renderModels() {
     const sampleResolution=textMode?.default_resolution || "720p";
     const sampleSeconds=textMode?.default_duration || 5;
     const example=textMode?.prices?.[sampleResolution]?.[sampleSeconds];
-    let label=example!=null ? money(example)+` за ${sampleSeconds} с, ${sampleResolution}` :
-      money(item.credit_rate)+(item.unit==="second"?" / с":" / кадр");
+    let label=example!=null ? money(example)+`${studioText(" за ")}${sampleSeconds}${studioText(" с, ")}${sampleResolution}` :
+      money(item.credit_rate)+(item.unit==="second"?studioText(" / с"):studioText(" / кадр"));
     const defaultImage=item.modes.find(mode=>mode.id==="text-to-image" && mode.default_resolution);
     const examplePrice=textMode?.default_duration ? example : defaultImage?.prices?.[defaultImage.default_resolution]?.[1];
     if(examplePrice && state.monthlyPlans.some(plan=>plan.credits===250))
-      label += ` · ${Math.floor(250/examplePrice)} за 250 кр.`;
+      label += ` · ${Math.floor(250/examplePrice)}${studioText(" за 250 кр.")}`;
     row.append(node("span",label));
     list.append(row);
   }
-  if(!list.children.length)list.append(node("p","Подходящих моделей пока нет.","quiet"));
+  if(!list.children.length)list.append(node("p",studioText("Подходящих моделей пока нет."),"quiet"));
 }
 function renderGallery(items) {
   $("gallery-grid").replaceChildren(...items.map(item=>{
     const tile=button("",()=>{
       $("prompt").value=item.prompt;
-      project("Описание из примера добавлено. Его можно изменить.");
+      project(studioText("Описание из примера добавлено. Его можно изменить."));
       resetPendingForEdit();$("composer").scrollIntoView();
     },"tile");
     const img=node("img");img.src=item.url;img.alt="";img.loading="lazy";
-    tile.append(img,node("span",item.title)); return tile;
+    tile.append(img,node("span",studioText(item.title))); return tile;
   }));
 }
 
 const topupStatus=text=>{$("topup-status").textContent=text;};
-const topupLabels={creating:"Счёт создаётся",pending:"Ожидает оплаты",succeeded:"Оплачено",canceled:"Оплата отменена",failed:"Счёт не создан"};
-const packageLabel=pack=>pack.plan==="generation-140" || pack.kind==="generation" ? "Один обычный ролик" : money(pack.credits);
+const topupLabels={creating:studioText("Счёт создаётся"),pending:studioText("Ожидает оплаты"),succeeded:studioText("Оплачено"),canceled:studioText("Оплата отменена"),failed:studioText("Счёт не создан")};
+const packageLabel=pack=>pack.plan==="generation-140" || pack.kind==="generation" ? studioText("Один обычный ролик") : money(pack.credits);
 
 function packageExamples(pack) {
   const list=node("ul",undefined,"quiet");
-  for(const sample of pack.examples)list.append(node("li",sample.count+" × "+sample.label+
-    (pack.kind==="credits" ? " · по "+money(sample.credits)+
-      (sample.remaining==null?"":" · остаток "+money(sample.remaining)) : "")));
+  for(const sample of pack.examples)list.append(node("li",sample.count+" × "+studioText(sample.label)+
+    (pack.kind==="credits" ? studioText(" · по ")+money(sample.credits)+
+      (sample.remaining==null?"":studioText(" · остаток ")+money(sample.remaining)) : "")));
   return list;
 }
 
@@ -322,15 +330,15 @@ function renderMonthlyCatalog(packs) {
   $("monthly-plans").replaceChildren(...packs.map(pack=>{
     const details=node("details",undefined,"plan-details");
     details.append(node("summary",rubles.format(pack.kopecks/100)+" · "+packageLabel(pack)+
-      (pack.bonus_credits ? " · бонус включён: "+money(pack.bonus_credits) : "")),packageExamples(pack));
+      (pack.bonus_credits ? studioText(" · бонус включён: ")+money(pack.bonus_credits) : "")),packageExamples(pack));
     return details;
   }));
 }
 
 function showSbpResult(invoice) {
-  const label=invoice.refunded_kopecks ? "Возврат "+rubles.format(invoice.refunded_kopecks/100) : topupLabels[invoice.status];
+  const label=invoice.refunded_kopecks ? studioText("Возврат ")+rubles.format(invoice.refunded_kopecks/100) : topupLabels[invoice.status];
   topupStatus(label+" · "+packageLabel(invoice)+" · "+rubles.format(invoice.kopecks/100)+
-    (invoice.expires_at ? " · до "+localDate.format(new Date(invoice.expires_at)) : ""));
+    (invoice.expires_at ? studioText(" · до ")+localDate.format(new Date(invoice.expires_at)) : ""));
 }
 
 async function checkSbp(ident) {
@@ -356,35 +364,35 @@ async function runTopup(control, action) {
 function renderTopup(data) {
   const area=$("topup-methods");
   area.replaceChildren();
-  if(!state.enabled)area.append(node("p","Пополнение доступно для общего баланса ReelseeX. Использовать кредиты можно в боте.","quiet"));
+  if(!state.enabled)area.append(node("p",studioText("Пополнение доступно для общего баланса ReelseeX. Использовать кредиты можно в боте."),"quiet"));
   renderSbp(area,data);
 }
 
 function renderSbp(area,data) {
-  area.append(node("h3","СБП через ЮKassa"));
-  if(state.account?.name)area.append(node("p","Пополнение кабинета: "+state.account.name,"quiet"));
-  const plans=data.monthly_plans || [];
+  area.append(node("h3",studioText("СБП через ЮKassa")));
+  if(state.account?.name)area.append(node("p",studioText("Пополнение кабинета: ")+state.account.name,"quiet"));
+  const plans=[...(data.monthly_plans || []), ...(data.owner_test_plan ? [data.owner_test_plan] : [])];
   const packs=plans.length ? plans : data.sbp;
   if(plans.length){
-    const terms=node("a","Условия пакетов");terms.href=root+"package-terms";
-    area.append(node("p","Пакет действует 30 дней с оплаты. Продление вручную.","quiet"),terms);
+    const terms=node("a",studioText("Условия пакетов"));terms.href=root+"package-terms";
+    area.append(node("p",studioText("Пакет действует 30 дней с оплаты. Продление вручную."),"quiet"),terms);
   }
   const open=data.recent.some(row=>row.status==="creating"||row.status==="pending");
   if(!packs.length){
-    area.append(node("p","Оплата по СБП пока недоступна.","quiet"));
+    area.append(node("p",studioText("Оплата по СБП пока недоступна."),"quiet"));
     if(data.sbp_preview?.length){
       const list=node("ul","", "quiet");
       for(const pack of data.sbp_preview){
-        const bonus=pack.bonus_credits ? " (из них "+money(pack.bonus_credits)+" бонусом)" : "";
+        const bonus=pack.bonus_credits ? studioText(" (из них ")+money(pack.bonus_credits)+studioText(" бонусом)") : "";
         list.append(node("li",rubles.format(pack.kopecks/100)+" · "+money(pack.credits)+bonus));
       }
       area.append(list);
     }
   } else if(!open){
     const form=node("form");
-    const label=node("label",plans.length?"Пакет на 30 дней":"Пакет кредитов");label.htmlFor="sbp-pack";
+    const label=node("label",plans.length?studioText("Пакет на 30 дней"):studioText("Пакет кредитов"));label.htmlFor="sbp-pack";
     const select=node("select");select.id="sbp-pack";
-    select.replaceChildren(...packs.map(pack=>new Option(packageLabel(pack)+" · "+rubles.format(pack.kopecks/100),pack.id || pack.credits)));
+    select.replaceChildren(...packs.map(pack=>new Option((pack.owner_check ? studioText("Проверка оплаты · ") : "")+packageLabel(pack)+" · "+rubles.format(pack.kopecks/100),pack.id || pack.credits)));
     const chosenPack=()=>packs.find(p=>String(p.id || p.credits)===select.value);
     const bonus=node("p","","quiet");bonus.setAttribute("aria-live","polite");
     const examples=node("details");
@@ -392,8 +400,9 @@ function renderSbp(area,data) {
       const pack=chosenPack();
       const credits=pack?.bonus_credits || 0;
       bonus.hidden=!credits;
-      bonus.textContent=credits?"В пакет входит бонус "+money(credits):"";
-      if(pack?.examples)examples.replaceChildren(node("summary","Что входит в пакет"),packageExamples(pack));
+      bonus.textContent=credits?studioText("В пакет входит бонус ")+money(credits):"";
+      examples.hidden=pack?.owner_check===true;
+      if(pack?.examples)examples.replaceChildren(node("summary",studioText("Что входит в пакет")),packageExamples(pack));
     };
     select.addEventListener("change",updateBonus);
     updateBonus();
@@ -401,10 +410,10 @@ function renderSbp(area,data) {
     if(plans.length)form.append(examples);
     const email=node("input");email.id="receipt-email";email.type="email";email.autocomplete="email";email.maxLength=254;
     if(data.receipt_email){
-      const emailLabel=node("label","Email для чека");emailLabel.htmlFor=email.id;
+      const emailLabel=node("label",studioText("Email для чека"));emailLabel.htmlFor=email.id;
       email.required=true;form.append(emailLabel,email);
     }
-    const pay=node("button","Оплатить через СБП","button primary full");pay.type="submit";form.append(pay);
+    const pay=node("button",studioText("Оплатить через СБП"),"button primary full");pay.type="submit";form.append(pay);
     let id=null;
     form.onsubmit=event=>{
       event.preventDefault();
@@ -427,12 +436,12 @@ function renderSbp(area,data) {
   }
   for(const row of data.recent){
     const group=node("div",undefined,"history-row");
-    const desc=row.refunded_kopecks ? "Возврат "+rubles.format(row.refunded_kopecks/100) : topupLabels[row.status];
+    const desc=row.refunded_kopecks ? studioText("Возврат ")+rubles.format(row.refunded_kopecks/100) : topupLabels[row.status];
     group.append(node("span",packageLabel(row)+" · "+rubles.format(row.kopecks/100)+" · "+desc+
-      (row.expires_at ? " · до "+localDate.format(new Date(row.expires_at)) : "")));
-    if(row.url){const a=node("a","К оплате","button outline");a.href=row.url;group.append(a);}
+      (row.expires_at ? studioText(" · до ")+localDate.format(new Date(row.expires_at)) : "")));
+    if(row.url){const a=node("a",studioText("К оплате"),"button outline");a.href=row.url;group.append(a);}
     if(row.status==="creating"||row.status==="pending"){
-      const check=button("Проверить",()=>runTopup(check,()=>checkSbp(row.id)));group.append(check);
+      const check=button(studioText("Проверить"),()=>runTopup(check,()=>checkSbp(row.id)));group.append(check);
     }
     area.append(group);
   }
@@ -441,7 +450,7 @@ function renderSbp(area,data) {
 async function openTopup(returnId) {
   if(telegramMiniApp)return;
   const dialog=$("topup-dialog");
-  $("topup-methods").replaceChildren();topupStatus("Загружаем способы оплаты…");
+  $("topup-methods").replaceChildren();topupStatus(studioText("Загружаем способы оплаты…"));
   if(!dialog.open)dialog.showModal();
   try {
     if(returnId)await checkSbp(returnId);
@@ -474,9 +483,9 @@ function renderMotionTools() {
     if (!owner) {
       const preview = node("section", undefined, "card own-media-panel");
       const list = node("ul", undefined, "own-media-choices");
-      list.append(...tools.map(tool => node("li", tool.name)));
-      preview.append(node("h2", "Инструменты для своих файлов"), list,
-        button("Войти и рассчитать стоимость", showLogin, "button outline"));
+      list.append(...tools.map(tool => node("li", studioText(tool.name))));
+      preview.append(node("h2", studioText("Инструменты для своих файлов")), list,
+        button(studioText("Войти и рассчитать стоимость"), showLogin, "button outline"));
       box.replaceChildren(preview);
       return;
     }
@@ -496,7 +505,7 @@ function renderMotionTools() {
         return false;
       },
       request: (path, options) => {
-        if (!current()) throw new Error("Сессия входа изменилась.");
+        if (!current()) throw new Error(studioText("Сессия входа изменилась."));
         return api("media-tools" + path, options);
       },
       download: id => {
@@ -511,49 +520,49 @@ function renderAccount() {
   renderMotionTools();
   const area=$("profile-data");
   const user=state.account;
-  $("account-button").textContent=user ? money(user.total_credits ?? user.credits)+" · Кабинет" : "Войти";
+  $("account-button").textContent=user ? money(user.total_credits ?? user.credits)+studioText(" · Кабинет") : studioText("Войти");
   $("quick-topup").hidden=telegramMiniApp;
   $("quick-topup").disabled=state.busy;
   renderReferences();updateCheckout();updateEstimate();
   const profileTopup=()=>{
     if(telegramMiniApp)return;
-    const cta=button("Пополнить баланс",requestTopup,"button primary profile-topup");
+    const cta=button(studioText("Пополнить баланс"),requestTopup,"button primary profile-topup");
     cta.id="profile-topup";
     area.append(cta);
   };
   if(!state.account) {
-    area.replaceChildren(node("p","История и баланс доступны после входа."));
+    area.replaceChildren(node("p",studioText("История и баланс доступны после входа.")));
     profileTopup();
-    area.append(button("Войти или зарегистрироваться",showLogin));
+    area.append(button(studioText("Войти или зарегистрироваться"),showLogin));
     return;
   }
   const u=state.account;
-  area.replaceChildren(node("p",u.name || "Пользователь"),node("p","Баланс "+money(u.total_credits ?? u.credits)),
-    node("p","Доступно для генерации "+money(u.credits),"quiet"));
+  area.replaceChildren(node("p",u.name || studioText("Пользователь")),node("p",studioText("Баланс ")+money(u.total_credits ?? u.credits)),
+    node("p",studioText("Доступно для генерации ")+money(u.credits),"quiet"));
   profileTopup();
   if(!u.telegram && !telegramMiniApp)area.append(node("p",state.auth.telegram ?
-    "Для пополнения привяжи Telegram из бота. Баланс и история будут общими." :
-    "Для пополнения нужен связанный Telegram. Привязка сейчас недоступна."));
-  if(u.linked.includes("google"))area.append(node("p","Google подключён.","quiet"));
-  for(const pack of u.packages || [])area.append(node("p",(pack.kind==="generation" ? pack.remaining+" ролик" : money(pack.remaining))+
-    " · до "+localDate.format(new Date(pack.expires_at)),"quiet"));
-  if(u.telegram)area.append(node("p","Telegram подключён.","quiet"));
+    studioText("Для пополнения привяжи Telegram из бота. Баланс и история будут общими.") :
+    studioText("Для пополнения нужен связанный Telegram. Привязка сейчас недоступна.")));
+  if(u.linked.includes("google"))area.append(node("p",studioText("Google подключён."),"quiet"));
+  for(const pack of u.packages || [])area.append(node("p",(pack.kind==="generation" ? pack.remaining+studioText(" ролик") : money(pack.remaining))+
+    studioText(" · до ")+localDate.format(new Date(pack.expires_at)),"quiet"));
+  if(u.telegram)area.append(node("p",studioText("Telegram подключён."),"quiet"));
   for(const [provider,label] of [["telegram","Telegram"],["google","Google"]]) {
     if(!u.linked.includes(provider) && (provider!=="telegram" || !u.telegram)) {
       if(state.auth[provider]){
-        const link=button("Привязать "+label,()=>auth(provider,"link"));
+        const link=button(studioText("Привязать ")+label,()=>auth(provider,"link"));
         link.id="link-"+provider;area.append(link);
       }
-      else area.append(node("p","Привязка "+label+" пока недоступна на этом стенде.","quiet"));
+      else area.append(node("p",studioText("Привязка ")+label+studioText(" пока недоступна на этом стенде."),"quiet"));
     }
   }
-  area.append(button("Выйти",async()=>{
+  area.append(button(studioText("Выйти"),async()=>{
     try {await api("auth/logout",{method:"POST"});clearDirectSbp();state.account=null;state.pending=null;clearMusicAccount();takeAuthDraft();project("");$("prompt").value="";$("refs").value="";renderAccount();}
     catch(e){project(e.message);}
   }));
   const history=node("div");history.id="studio-history";
   history.setAttribute("role","status");
-  const refresh=button("Обновить баланс и историю",async()=>{
+  const refresh=button(studioText("Обновить баланс и историю"),async()=>{
     refresh.disabled=true;
     try {
       const account=await api("account");
@@ -561,18 +570,18 @@ function renderAccount() {
     } catch(e){history.textContent=e.message;}
     finally {refresh.disabled=false;}
   });
-  area.append(node("h3","История студии"),refresh,history);
+  area.append(node("h3",studioText("История студии")),refresh,history);
   api("history").then(({items})=>{
-    if(!items.length)history.append(node("p","Заказов в студии пока нет.","quiet"));
+    if(!items.length)history.append(node("p",studioText("Заказов в студии пока нет."),"quiet"));
     for(const entry of items) {
       const row=node("div",undefined,"history-row");
-      const labels={done:"Готово",error:"Ошибка",running:"В работе",queued:"В очереди"};
+      const labels={done:studioText("Готово"),error:studioText("Ошибка"),running:studioText("В работе"),queued:studioText("В очереди")};
       const historicalModel=state.models.find(model=>model.id===entry.model)?.name || entry.model;
       const details=["№"+entry.id,labels[entry.status]||entry.status,historicalModel,
         entry.resolution && resolutionLabel(entry.resolution),
         Number.isInteger(entry.credits) && money(entry.credits)];
       row.append(node("span",details.filter(Boolean).join(" · ")));
-      if(entry.url){const a=node("a","Скачать");a.href=entry.url;row.append(a);}
+      if(entry.url){const a=node("a",studioText("Скачать"));a.href=entry.url;row.append(a);}
       history.append(row);
     }
   }).catch(e=>{history.textContent=e.message;});
@@ -584,14 +593,14 @@ async function submitProject(event) {
   if(!state.account){storeSelection();showLogin();return;}
   const prompt=$("prompt");
   const model=currentModel(), mode=currentMode();
-  if(!model || !mode || !model.available){project("Модель недоступна на этом стенде.");return;}
+  if(!model || !mode || !model.available){project(studioText("Модель недоступна на этом стенде."));return;}
   const length=Array.from(prompt.value.trim()).length;
   const max=mode.prompt_max ?? 50000;
   const providerMax=mode.provider_prompt_max ?? max;
   if(length<prompt.minLength || length>max || length>providerMax){
-    project(length<prompt.minLength ? "Добавь описание от 8 символов." :
-      length>max ? "Лимит Studio — "+max.toLocaleString("ru-RU")+" символов. Текст сохранён в поле." :
-      model.name+" принимает до "+providerMax.toLocaleString("ru-RU")+" символов. Текст сохранён в поле.");
+    project(length<prompt.minLength ? studioText("Добавь описание от 8 символов.") :
+      length>max ? studioText("Лимит Studio — ")+max.toLocaleString(studioFormat)+studioText(" символов. Текст сохранён в поле.") :
+      model.name+studioText(" принимает до ")+providerMax.toLocaleString(studioFormat)+studioText(" символов. Текст сохранён в поле."));
     prompt.focus();return;
   }
   if (!$("form").reportValidity()) return;
@@ -621,7 +630,7 @@ async function submitProject(event) {
       }
       const quote=await api("quote",{method:"POST",json:spec});
       if(quote.resolution!==spec.resolution || (quote.effective_model && quote.effective_model!==model.id))
-        throw new Error("Параметры расчёта изменились. Обнови страницу и рассчитай стоимость снова.");
+        throw new Error(studioText("Параметры расчёта изменились. Обнови страницу и рассчитай стоимость снова."));
       const size=quote.output_dimensions;
       const quality=resolutionLabel(quote.resolution)+(size?` (${size.width}×${size.height})`:"");
       const account=state.account;
@@ -635,29 +644,29 @@ async function submitProject(event) {
       $("confirm-bot").hidden=!allowed;
       let canSubmit=false;
       $("confirm-details").textContent=[model.name,modes[mode.id],spec.aspect_ratio,quality,
-        spec.duration && spec.duration+" с",
-        typeof spec.audio==="boolean" && (spec.audio?"со звуком":"без звука"),
-        quote.billable_input_seconds ? "+ "+quote.billable_input_seconds+" с исходника" : ""].filter(Boolean).join(" · ");
-      $("confirm-cancel").textContent=state.enabled ? "Отмена" : "Готово";
+        spec.duration && spec.duration+studioText(" с"),
+        typeof spec.audio==="boolean" && (spec.audio?studioText("со звуком"):studioText("без звука")),
+        quote.billable_input_seconds ? "+ "+quote.billable_input_seconds+studioText(" с исходника") : ""].filter(Boolean).join(" · ");
+      $("confirm-cancel").textContent=state.enabled ? studioText("Отмена") : studioText("Готово");
       const renderConfirmation=()=>{
         const usingPass=canUsePass && pass.checked;
         canSubmit=allowed && (usingPass || account.credits>=quote.price);
         $("confirm-bot").hidden=!canSubmit;
-        $("confirm-title").textContent=canSubmit ? "Подтвердить заказ" : "Стоимость проекта";
-        $("confirm-price").textContent=usingPass ? "1 ролик из пакета" : money(quote.price);
-        $("confirm-info").textContent="Доступно для генерации "+money(account.credits)+". "+
-          (!state.enabled ? "Запуск с сайта пока недоступен. Кредиты не списаны." :
-            needsLink ? (state.auth.telegram ? "Привяжи Telegram для доставки. После возврата выбери файлы заново." :
-              "Привязка Telegram сейчас недоступна.") :
-            usingPass ? "При запуске используем один ролик из пакета." :
-            !canSubmit && canUsePass ? "Можно использовать пакет на один ролик." :
-            !canSubmit ? "Для запуска не хватает "+money(quote.price-account.credits)+
-            (telegramMiniApp ? " Покупки в Telegram отключены." : " Заказ не запущен.") :
-            "Кредиты спишутся при запуске.");
-        $("confirm-profile").textContent=telegramMiniApp?"Баланс":"Пополнить баланс";
+        $("confirm-title").textContent=canSubmit ? studioText("Подтвердить заказ") : studioText("Стоимость проекта");
+        $("confirm-price").textContent=usingPass ? studioText("1 ролик из пакета") : money(quote.price);
+        $("confirm-info").textContent=studioText("Доступно для генерации ")+money(account.credits)+". "+
+          (!state.enabled ? studioText("Запуск с сайта пока недоступен. Кредиты не списаны.") :
+            needsLink ? (state.auth.telegram ? studioText("Привяжи Telegram для доставки. После возврата выбери файлы заново.") :
+              studioText("Привязка Telegram сейчас недоступна.")) :
+            usingPass ? studioText("При запуске используем один ролик из пакета.") :
+            !canSubmit && canUsePass ? studioText("Можно использовать пакет на один ролик.") :
+            !canSubmit ? studioText("Для запуска не хватает ")+money(quote.price-account.credits)+
+            (telegramMiniApp ? studioText(" Покупки в Telegram отключены.") : studioText(" Заказ не запущен.")) :
+            studioText("Кредиты спишутся при запуске."));
+        $("confirm-profile").textContent=telegramMiniApp?studioText("Баланс"):studioText("Пополнить баланс");
         $("confirm-profile").hidden=!allowed || canSubmit || canUsePass;
         $("confirm-submit").hidden=$("confirm-submit").disabled=!canSubmit;
-        $("confirm-submit").textContent=usingPass ? "Создать по пакету" : "Создать за "+money(quote.price);
+        $("confirm-submit").textContent=usingPass ? studioText("Создать по пакету") : studioText("Создать за ")+money(quote.price);
       };
       pass.onchange=renderConfirmation;
       renderConfirmation();
@@ -665,7 +674,7 @@ async function submitProject(event) {
       dialog.showModal();
       const confirmed=await new Promise(resolve=>dialog.addEventListener("close",()=>resolve(dialog.returnValue==="confirm"),{once:true}));
       if(!canSubmit || !confirmed){
-        project("Стоимость "+money(quote.price)+" Заказ не запускался.");
+        project(studioText("Стоимость ")+money(quote.price)+studioText(" Заказ не запускался."));
         if(dialog.returnValue==="link" && needsLink && state.auth.telegram)await auth("telegram","link",true);
         if(dialog.returnValue==="profile")requestTopup();
         return;
@@ -676,15 +685,15 @@ async function submitProject(event) {
     updateCheckout();
     const result=await api("generations",{method:"POST",json:state.pending});
     state.pending=null;
-    project(result.status==="error" ? (result.error || "Заказ не запустился. Проверь историю и баланс в кабинете.") :
-      result.status==="done" ? "Заказ №"+result.id+" готов. Скачать результат можно в кабинете." :
-      "Заказ №"+result.id+" принят. Статус можно проверить в кабинете.");
+    project(result.status==="error" ? (result.error || studioText("Заказ не запустился. Проверь историю и баланс в кабинете.")) :
+      result.status==="done" ? studioText("Заказ №")+result.id+studioText(" готов. Скачать результат можно в кабинете.") :
+      studioText("Заказ №")+result.id+studioText(" принят. Статус можно проверить в кабинете."));
     const owner=state.account;
     const updated=await api("account").catch(()=>null);
     if(state.account===owner){state.account=updated || owner;renderAccount();}
   } catch(e) {
     if(e.status && e.status<500)state.pending=null;
-    project(e.message+(state.pending?" Повтори отправку тем же действием.":""));
+    project(e.message+(state.pending?studioText(" Повтори отправку тем же действием."):""));
   } finally {
     state.busy=false;workspace.inert=false;
     $("quick-topup").disabled=$("all-sections").disabled=false;
@@ -704,10 +713,10 @@ function requestTopup(){
   if(!state.account){wantsTopup=true;showLogin();return;}
   if(!state.account.telegram){
     const dialog=$("topup-dialog"), area=$("topup-methods");
-    area.replaceChildren(node("p","Привяжи Telegram, чтобы пополнить общий баланс и пользоваться кредитами в боте."));
+    area.replaceChildren(node("p",studioText("Привяжи Telegram, чтобы пополнить общий баланс и пользоваться кредитами в боте.")));
     topupStatus("");
-    if(state.auth.telegram)area.append(button("Привязать Telegram",()=>auth("telegram","link",false,true),"button primary full"));
-    else topupStatus("Привязка Telegram сейчас недоступна. Пополнение пока не начать.");
+    if(state.auth.telegram)area.append(button(studioText("Привязать Telegram"),()=>auth("telegram","link",false,true),"button primary full"));
+    else topupStatus(studioText("Привязка Telegram сейчас недоступна. Пополнение пока не начать."));
     if(!dialog.open)dialog.showModal();
     return;
   }
@@ -717,13 +726,17 @@ function planEntryPath(id) {
   return planPath+(id ? "?package="+encodeURIComponent(id) : "")+"#sbp-entry";
 }
 const planStory={
-  "v1-250":["Старт","Первый ролик и пробы"],
-  "v1-600":["Ритм","Для регулярных публикаций"],
-  "v1-1250":["Студия","Для серии роликов"]
+  "v1-250":[studioText("Старт"),studioText("Первый ролик и пробы")],
+  "v1-600":[studioText("Ритм"),studioText("Для регулярных публикаций")],
+  "v1-1250":[studioText("Студия"),studioText("Для серии роликов")]
 };
-const planRubles = new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",minimumFractionDigits:0});
+const planRubles = new Intl.NumberFormat(studioFormat,{style:"currency",currency:"RUB",minimumFractionDigits:0});
+function storyForPlan(plan) {
+  if(plan.owner_check===true)return [studioText("Проверка оплаты"),studioText("Только для владельца · реальный платёж")];
+  return Object.hasOwn(planStory,plan.id) ? planStory[plan.id] : [studioText("Пакет"),studioText("Для проектов ReelseeX")];
+}
 function planCard(plan,selected,onChoose) {
-  const [name,benefit]=Object.hasOwn(planStory,plan.id) ? planStory[plan.id] : ["Пакет","Для проектов ReelseeX"];
+  const [name,benefit]=storyForPlan(plan);
   const ctrl=button("",onChoose,"sbp-entry-plan");
   ctrl.dataset.tier=plan.id;
   ctrl.setAttribute("aria-pressed",String(plan===selected));
@@ -734,11 +747,11 @@ function planCard(plan,selected,onChoose) {
     node("span",benefit,"sbp-plan-benefit"),pick);
   const examples=node("span",undefined,"sbp-plan-examples");
   const samples=Array.isArray(plan.examples) ? plan.examples : [];
-  for(const [prefix,suffix] of [["Happy Wan · 5 с, 1080p","× Happy Wan (5 с, 1080p)"],
-                                ["Suno V6 · запуск, две версии","× Suno V6 (по 2 версии)"]]){
+  for(const [prefix,suffix] of [["Happy Wan · 5 с, 1080p",studioText("× Happy Wan (5 с, 1080p)")],
+                                ["Suno V6 · запуск, две версии",studioText("× Suno V6 (по 2 версии)")]]){
     const sample=samples.find(row=>row.label?.startsWith(prefix));
     if(!Number.isInteger(sample?.count) || sample.count<=0)continue;
-    if(examples.children.length)examples.append(node("span","или","or"));
+    if(examples.children.length)examples.append(node("span",studioText("или"),"or"));
     examples.append(node("span",sample.count+" "+suffix));
   }
   if(examples.children.length)ctrl.append(examples);
@@ -760,8 +773,8 @@ async function paymentRequest(path, options={}){
   const timeout=setTimeout(()=>abort.abort(),18000);
   try {return await api(path,{...options,signal:abort.signal});}
   catch(e) {
-    if(abort.signal.aborted)throw new Error("Сайт не получил ответ. Повтори действие: второй счёт не создастся.");
-    if(e instanceof TypeError)throw new Error("Нет связи с ReelseeX. Проверь интернет и повтори действие.");
+    if(abort.signal.aborted)throw new Error(studioText("Сайт не получил ответ. Повтори действие: второй счёт не создастся."));
+    if(e instanceof TypeError)throw new Error(studioText("Нет связи с ReelseeX. Проверь интернет и повтори действие."));
     throw e;
   } finally {clearTimeout(timeout);}
 }
@@ -781,10 +794,10 @@ async function directId(plan,price,csrf){
 }
 function directCheckout(selected, actions, status){
   const form=node("form",undefined,"sbp-direct-form");
-  const pay=node("button","Оплатить через СБП","button primary full");pay.id="sbp-entry-continue";pay.type="submit";
+  const pay=node("button",studioText("Оплатить через СБП"),"button primary full");pay.id="sbp-entry-continue";pay.type="submit";
   const email=node("input");
   if(state.sbpReceiptEmail){
-    const label=node("label","Email для чека");label.htmlFor="sbp-entry-receipt";
+    const label=node("label",studioText("Email для чека"));label.htmlFor="sbp-entry-receipt";
     email.id=label.htmlFor;email.name="email";email.type="email";email.autocomplete="email";email.inputMode="email";
     email.required=true;email.maxLength=254;email.placeholder="name@example.com";email.value=receiptDraft;
     email.addEventListener("input",()=>{receiptDraft=email.value;});
@@ -799,7 +812,7 @@ function directCheckout(selected, actions, status){
        !canShowPlanEntry() || selectedPlan!==selected.id)return;
     directSbpBusy=true;pay.disabled=true;email.disabled=true;
     for(const card of $("sbp-entry-plans").querySelectorAll("button"))card.disabled=true;
-    pay.textContent="Открываем оплату…";status.textContent="";
+    pay.textContent=studioText("Открываем оплату…");status.textContent="";
     let navigating=false;
     try{
       // Keep exactly one invoice ID for an ambiguous attempt. The server verifies
@@ -809,48 +822,48 @@ function directCheckout(selected, actions, status){
         json:{id,plan:selected.id,expected_kopecks:selected.kopecks,email:email.value.trim()||null}});
       if(state.account!==account || !form.isConnected || telegramMiniApp || isTelegramSurface())return;
       if(data.id!==id || data.plan!==selected.id || data.kopecks!==selected.kopecks)
-        throw Error("Сайт не подтвердил данные счёта. Повтори это же действие.");
+        throw Error(studioText("Сайт не подтвердил данные счёта. Повтори это же действие."));
       if(data.url && data.status==="pending"){
         const target=new URL(data.url);
         if(target.protocol!=="https:" || !["yookassa.ru","yoomoney.ru"].includes(target.host) ||
-           target.username || target.password)throw Error("Не удалось открыть страницу ЮKassa. Повтори это же действие.");
+           target.username || target.password)throw Error(studioText("Не удалось открыть страницу ЮKassa. Повтори это же действие."));
         location.assign(target.href);
         navigating=true;
       }else if(["failed","canceled"].includes(data.status)){
         clearDirectSbp();
         receiptDraft=email.value;
-        status.textContent="Счёт не открыт. Можно повторить оплату.";
+        status.textContent=studioText("Счёт не открыт. Можно повторить оплату.");
       }else if(data.status==="succeeded"){
-        pay.textContent="Пакет оплачен";
-        status.textContent="Пакет уже оплачен. Обнови кабинет, чтобы увидеть баланс.";
+        pay.textContent=studioText("Пакет оплачен");
+        status.textContent=studioText("Пакет уже оплачен. Обнови кабинет, чтобы увидеть баланс.");
         return;
       }else{
-        status.textContent="Счёт ещё готовится. Повтори это же действие, не создавая новый счёт.";
+        status.textContent=studioText("Счёт ещё готовится. Повтори это же действие, не создавая новый счёт.");
       }
     }catch(e){
       if(state.account!==account || !form.isConnected)return;
       status.textContent=e.message;
       if(e.code==="sbp_offer_changed"){
-        actions.append(button("Обновить пакеты",()=>location.reload()));
+        actions.append(button(studioText("Обновить пакеты"),()=>location.reload()));
         pay.hidden=true;
       }
       if(e.code==="sbp_invoice_open" && !actions.querySelector(".sbp-existing-invoice")){
-        const a=node("a","Открыть кабинет","button outline sbp-existing-invoice");
+        const a=node("a",studioText("Открыть кабинет"),"button outline sbp-existing-invoice");
         a.href=root+"#profile";actions.append(a);
       }
     }finally{
       directSbpBusy=false;
       for(const card of $("sbp-entry-plans").querySelectorAll("button"))card.disabled=false;
-      if(!navigating && pay.textContent!=="Пакет оплачен"){
-        pay.disabled=false;email.disabled=false;pay.textContent="Оплатить через СБП";
+      if(!navigating && pay.textContent!==studioText("Пакет оплачен")){
+        pay.disabled=false;email.disabled=false;pay.textContent=studioText("Оплатить через СБП");
       }
     }
   };
 }
 window.addEventListener("pageshow",event=>{
   const pay=$("sbp-entry-continue"), email=$("sbp-entry-receipt");
-  if(event.persisted && !directSbpBusy && pay?.textContent==="Открываем оплату…"){
-    pay.disabled=false;pay.textContent="Оплатить через СБП";
+  if(event.persisted && !directSbpBusy && pay?.textContent===studioText("Открываем оплату…")){
+    pay.disabled=false;pay.textContent=studioText("Оплатить через СБП");
     if(email)email.disabled=false;
   }
 });
@@ -865,9 +878,9 @@ function embeddedHandoff(initializing){
   // only for a cabinet that was already opened inside Telegram on the old UI.
   if(state.account?.cabinet_transfer){
     hint.hidden=true;fallback.hidden=true;
-    const go=button("Подготовить личный вход",async()=>{
+    const go=button(studioText("Подготовить личный вход"),async()=>{
       if(go.disabled)return;
-      go.disabled=true;status.textContent="Готовим безопасный переход…";
+      go.disabled=true;status.textContent=studioText("Готовим безопасный переход…");
       try{
         const plan=state.monthlyPlans.some(offer=>offer.id===selectedPlan) ? selectedPlan : null;
         const {url}=await paymentRequest("auth/cabinet/transfer",{method:"POST",json:{plan}});
@@ -877,15 +890,15 @@ function embeddedHandoff(initializing){
           throw Error();
         location.assign(dest.href);
       }catch{
-        if(go.isConnected){status.textContent="Не удалось подготовить переход. Повтори попытку.";go.disabled=false;}
+        if(go.isConnected){status.textContent=studioText("Не удалось подготовить переход. Повтори попытку.");go.disabled=false;}
       }
     },"button primary");
-    actions.append(node("p","Ты уже вошёл. Подготовь личную ссылку, чтобы сохранить вход во внешнем браузере."),go);
+    actions.append(node("p",studioText("Ты уже вошёл. Подготовь личную ссылку, чтобы сохранить вход во внешнем браузере.")),go);
   }else if(state.account?.telegram){
     hint.hidden=true;fallback.hidden=true;
-    const a=node("a","Открыть баланс в Telegram","button primary");
+    const a=node("a",studioText("Открыть баланс в Telegram"),"button primary");
     a.href="https://t.me/Reelseex_bot?start=balance";a.rel="noreferrer noopener";
-    actions.append(node("p","Открой новую карточку «Баланс» в боте и нажми «Пополнить СБП», чтобы войти без пароля."),a);
+    actions.append(node("p",studioText("Открой новую карточку «Баланс» в боте и нажми «Пополнить СБП», чтобы войти без пароля.")),a);
   }
 }
 function renderPlanEntry(message="", initializing=false) {
@@ -906,12 +919,13 @@ function renderPlanEntry(message="", initializing=false) {
   }
   const ownerLabel=$("sbp-entry-owner");
   if(ownerLabel)ownerLabel.textContent=state.account?.telegram ?
-    "Кабинет · "+(state.account.name || "ReelseeX")+" · "+money(state.account.total_credits ?? state.account.credits) :
-    "ReelseeX / Пополнение СБП";
-  const plans=state.monthlyPlans.filter(plan=>planId(plan.id));
+    studioText("Кабинет · ")+(state.account.name || "ReelseeX")+" · "+money(state.account.total_credits ?? state.account.credits) :
+    studioText("ReelseeX / Пополнение СБП");
+  const privatePlan=state.account?.owner_test_plan;
+  const plans=[...state.monthlyPlans, ...(privatePlan ? [privatePlan] : [])].filter(plan=>planId(plan.id));
   const selected=plans.find(plan=>plan.id===selectedPlan);
-  status.textContent=message || (selectedPlan && !selected ? "Пакет больше недоступен. Выбери другой."
-    : !plans.length ? "Пакеты сейчас недоступны. Обнови страницу чуть позже." : "");
+  status.textContent=message || (selectedPlan && !selected ? studioText("Пакет больше недоступен. Выбери другой.")
+    : !plans.length ? studioText("Пакеты сейчас недоступны. Обнови страницу чуть позже.") : "");
   const cards=$("sbp-entry-plans"), help=$("sbp-entry-help");
   cards.replaceChildren(...plans.map(plan=>planCard(plan,selected,()=>{
     if(planAuthBusy || directSbpBusy)return;
@@ -930,12 +944,12 @@ function renderPlanEntry(message="", initializing=false) {
   $("sbp-entry-next").hidden=!selected;
   help.hidden=!selected || Boolean(state.account?.telegram);
   if(!selected)return;
-  const title=Object.hasOwn(planStory,selected.id) ? planStory[selected.id][0] : "Пакет";
+  const [title]=storyForPlan(selected);
   $("sbp-entry-selection").textContent=(state.account?.name ? state.account.name+" · " : "")+title+" · "+packageLabel(selected)+" · "+planRubles.format(selected.kopecks/100);
   if(initializing)return;
   if(cabinetSessionExpired && !state.account){
     help.hidden=true;
-    const a=node("a","Открыть баланс в Telegram","button primary");
+    const a=node("a",studioText("Открыть баланс в Telegram"),"button primary");
     a.href="https://t.me/Reelseex_bot?start=balance";a.rel="noreferrer noopener";
     actions.append(a);return;
   }
@@ -957,24 +971,24 @@ function renderPlanEntry(message="", initializing=false) {
       ctrl.disabled=false;
     }
   };
-  const main=button(state.account ? "Привязать Telegram" : "Войти через Telegram",
+  const main=button(state.account ? studioText("Привязать Telegram") : studioText("Войти через Telegram"),
     action("telegram",state.account ? "link" : "login"),"button primary");
   main.id="sbp-entry-continue";
   if(!state.account?.telegram && !state.auth.telegram){
     main.disabled=true;
-    if(!status.textContent)status.textContent="Вход через Telegram сейчас недоступен.";
+    if(!status.textContent)status.textContent=studioText("Вход через Telegram сейчас недоступен.");
   }
   actions.append(main);
-  if(!state.account && state.auth.google)actions.append(button("Войти через Google",action("google","login")));
+  if(!state.account && state.auth.google)actions.append(button(studioText("Войти через Google"),action("google","login")));
 }
 $("sbp-entry-copy").onclick=async()=>{
   if(!canShowPlanEntry() || !isTelegramSurface() || state.account?.telegram)return;
   const status=$("sbp-entry-copy-status");
   try{
     await navigator.clipboard.writeText(new URL(planEntryPath(selectedPlan),location.origin).href);
-    status.textContent="Адрес скопирован. Вставь его в Safari или Chrome.";
+    status.textContent=studioText("Адрес скопирован. Вставь его в Safari или Chrome.");
   }catch{
-    status.textContent="Не удалось скопировать адрес. Используй «Открыть в браузере» в меню Telegram.";
+    status.textContent=studioText("Не удалось скопировать адрес. Используй «Открыть в браузере» в меню Telegram.");
   }
 };
 function restrictTelegram(){
@@ -991,7 +1005,7 @@ function restrictTelegram(){
   try {sessionStorage.setItem("reelseex-telegram-mini-app","1");} catch {}
   $("topup-dialog").close();
   $("topup-methods").replaceChildren();
-  $("confirm-profile").textContent="Баланс";
+  $("confirm-profile").textContent=studioText("Баланс");
   renderMonthlyCatalog([]);
   renderPlanEntry();
   renderAccount();
@@ -1012,11 +1026,11 @@ $("all-sections").onclick=()=>{
       $(target).scrollIntoView();
     });
   };
-  jump("Профиль и баланс","profile");
-  if(state.account)jump("Мои заказы","studio-history");
-  jump("Модели и цены","catalog");
-  jump("Галерея стилей","gallery");
-  for(const [kind,label] of [["video","Создать видео"],["image","Создать фото"]]){
+  jump(studioText("Профиль и баланс"),"profile");
+  if(state.account)jump(studioText("Мои заказы"),"studio-history");
+  jump(studioText("Модели и цены"),"catalog");
+  jump(studioText("Галерея стилей"),"gallery");
+  for(const [kind,label] of [["video",studioText("Создать видео")],["image",studioText("Создать фото")]]){
     const matches=m=>m.available && m.modes.some(mode=>mode.output===kind);
     const model=state.models.find(matches);
     if(model)add(label,()=>{
@@ -1024,14 +1038,14 @@ $("all-sections").onclick=()=>{
       $("composer").scrollIntoView();
     });
   }
-  for(const [label,url] of [["Замена героя","replace/"],["Промпт","prompts/naruto-dota/"],["Тренды","trends/"]])
+  for(const [label,url] of [[studioText("Замена героя"),"replace/"],[studioText("Промпт"),"prompts/naruto-dota/"],[studioText("Тренды"),"trends/"]])
     add(label,()=>location.assign(root+url));
   choices($("music-model"),"music");
   if(!$("own-media-tools").hidden && !$("own-media-tools").querySelector("select"))
-    jump("Обработать свои файлы","own-media-tools");
+    jump(studioText("Обработать свои файлы"),"own-media-tools");
   choices($("own-media-tools").querySelector("select"),"own-media-tools");
-  add("Помощь",()=>$("help-dialog").showModal());
-  add("Условия пакетов",()=>location.assign(root+"package-terms"));
+  add(studioText("Помощь"),()=>$("help-dialog").showModal());
+  add(studioText("Условия пакетов"),()=>location.assign(root+"package-terms"));
   dialog.showModal();
 };
 $("account-button").onclick=()=>state.account?$("profile").scrollIntoView():showLogin();
@@ -1054,7 +1068,7 @@ for(const id of ["ratio","resolution","duration","audio","prompt"])$(id).onchang
       const compatible=new DataTransfer();
       for(const file of files)if(referenceMime(file)!=="video/mp4")compatible.items.add(file);
       input.files=compatible.files;
-      project("Видео убрано из выбора. Видеореференсы доступны в "+rule.video_resolutions.join(", ")+".");
+      project(studioText("Видео убрано из выбора. Видеореференсы доступны в ")+rule.video_resolutions.join(", ")+".");
     }
     renderReferences();
   }
@@ -1135,7 +1149,7 @@ $("song-link").onclick=event=>{
     options("model",d.models.map(m=>[m.id,m.name]),selection.model);
     syncModel(selection.mode);
     if(state.models.length)storeSelection();
-  } else project("Каталог недоступен. Обнови страницу.");
+  } else project(studioText("Каталог недоступен. Обнови страницу."));
   if(results[1].status==="fulfilled"){
     state.auth=results[1].value.providers;
     if($("login-dialog").open)showLogin();
@@ -1147,7 +1161,7 @@ $("song-link").onclick=event=>{
       musicPanel.catalog(results[3].value);
       $("song-link").hidden=!window.musicSongTool(results[3].value);
     }
-    else $("music-tools").textContent="Каталог звука сейчас недоступен.";
+    else $("music-tools").textContent=studioText("Каталог звука сейчас недоступен.");
     void musicPanel.history();
   }
   const topup=new URLSearchParams(location.search).get("topup");
@@ -1163,8 +1177,8 @@ $("song-link").onclick=event=>{
       planEntry=true;
       selectedPlan=draft.planTopup;
       history.replaceState(null,"",planEntryPath(selectedPlan));
-      renderPlanEntry(outcome==="cancelled" ? "Вход отменён. Выбранный пакет сохранён." :
-        outcome!=="ok" || !state.account ? "Вход не подтверждён. Выбранный пакет сохранён — попробуй снова." : "");
+      renderPlanEntry(outcome==="cancelled" ? studioText("Вход отменён. Выбранный пакет сохранён.") :
+        outcome!=="ok" || !state.account ? studioText("Вход не подтверждён. Выбранный пакет сохранён — попробуй снова.") : "");
       requestAnimationFrame(()=>$("sbp-entry").scrollIntoView());
       return;
     }
@@ -1176,9 +1190,9 @@ $("song-link").onclick=event=>{
     const target=draft?.audioSong ? "audio-song" : draft?.profile ? "profile" : "composer";
     history.replaceState(null,"",location.pathname+"#"+target);
     requestAnimationFrame(()=>target==="audio-song"?openAudioSong():$(target).scrollIntoView());
-    if(outcome==="ok")project(state.account ? "Вход подтверждён."+(draft?.hadFiles?" Выбери файлы заново.":"") :
-      "Сессия не открылась. Войди снова, чтобы добавить файлы.");
-    else {showLogin();$("login-status").textContent=outcome==="cancelled"?"Вход отменён.":"Вход или привязка не подтверждены. Попробуй снова.";}
+    if(outcome==="ok")project(state.account ? studioText("Вход подтверждён.")+(draft?.hadFiles?studioText(" Выбери файлы заново."):"") :
+      studioText("Сессия не открылась. Войди снова, чтобы добавить файлы."));
+    else {showLogin();$("login-status").textContent=outcome==="cancelled"?studioText("Вход отменён."):studioText("Вход или привязка не подтверждены. Попробуй снова.");}
   }
   if(canShowPlanEntry()){
     renderPlanEntry();
@@ -1194,11 +1208,11 @@ $("song-link").onclick=event=>{
 })();
 
 
-const trendNumbers = new Intl.NumberFormat("ru-RU");
+const trendNumbers = new Intl.NumberFormat(studioFormat);
 const trendLabels = {
-  instagram_label: "AI · отметка Instagram",
-  author_disclosure: "AI · указано автором",
-  hashtags: "Возможно AI · по хештегам"
+  instagram_label: studioText("AI · отметка Instagram"),
+  author_disclosure: studioText("AI · указано автором"),
+  hashtags: studioText("Возможно AI · по хештегам")
 };
 const externalTrendLink = (title, href) => {
   const link = node("a", title);
@@ -1218,29 +1232,29 @@ function trendCard(reel) {
     image.src = reel.thumbnail_url;
     image.loading = "lazy";
     image.referrerPolicy = "no-referrer";
-    image.alt = "Превью Instagram Reel";
-    image.addEventListener("error", () => image.replaceWith(node("p", "Превью недоступно", "quiet")), {once:true});
+    image.alt = studioText("Превью Instagram Reel");
+    image.addEventListener("error", () => image.replaceWith(node("p", studioText("Превью недоступно"), "quiet")), {once:true});
     card.append(image);
   } else {
-    card.append(node("p", "Превью недоступно", "quiet"));
+    card.append(node("p", studioText("Превью недоступно"), "quiet"));
   }
-  const metrics = trendNumbers.format(reel.followers) + " подписчиков" + (reel.near_range ? " · до 3000" : "") +
-    " · " + trendNumbers.format(reel.views) + " просмотров · " + reel.published_at.slice(0,10);
+  const metrics = trendNumbers.format(reel.followers) + studioText(" подписчиков") + (reel.near_range ? studioText(" · до 3000") : "") +
+    " · " + trendNumbers.format(reel.views) + studioText(" просмотров · ") + reel.published_at.slice(0,10);
   card.append(node("p", metrics),
-    node("p", reel.reason + " · проверено " + reel.checked_at.slice(0,10), "quiet"));
+    node("p", (globalThis.ReelseexLocale?.trendReason(reel.reason) ?? reel.reason) + studioText(" · проверено ") + reel.checked_at.slice(0,10), "quiet"));
   if (trendLabels[reel.ai_signal]) card.append(node("p", trendLabels[reel.ai_signal], "quiet"));
-  card.append(externalTrendLink("Открыть Reel", reel.url));
+  card.append(externalTrendLink(studioText("Открыть Reel"), reel.url));
   if (reel.audio) {
     const {kind, title, artist, url, handle} = reel.audio;
     const audioTitle = kind === "original"
       ? "Original audio" + (title && title.toLowerCase() !== "original audio" ? " · " + title : "")
-      : title || "Название недоступно";
-    const audioArtist = artist || (kind === "original" ? "@" + handle : "Автор недоступен");
+      : title || studioText("Название недоступно");
+    const audioArtist = artist || (kind === "original" ? "@" + handle : studioText("Автор недоступен"));
     const sound = node("p");
     sound.append(externalTrendLink(audioTitle + " · " + audioArtist, url));
     card.append(sound);
   }
-  const create = node("a", "Создать свой ролик", "button outline");
+  const create = node("a", studioText("Создать свой ролик"), "button outline");
   create.href = "#composer";
   card.append(create);
   return card;
@@ -1254,7 +1268,7 @@ async function loadInstagramTrends(topic = "ai") {
     filter.disabled = true;
     filter.setAttribute("aria-pressed", String(filter.dataset.topic === topic));
   }
-  status.textContent = "Загружаем подборку…";
+  status.textContent = studioText("Загружаем подборку…");
   list.replaceChildren();
   try {
     const data = await api("instagram-trends?topic=" + topic);
@@ -1262,14 +1276,14 @@ async function loadInstagramTrends(topic = "ai") {
     const updated = data.refresh?.updated_at;
     $("ig-edition-link").href = (data.edition?.url || "/web-studio/trends/") + "?topic=" + topic;
     const notes = [];
-    if (updated) notes.push("Подборка от " + updated.slice(0,10) + ".");
-    if (["error", "overdue"].includes(data.refresh?.state)) notes.push("Ежедневное обновление задерживается.");
-    if (!data.items.length) notes.push("Пока нет свежих Reels с проверенными метриками и звуком.");
-    if (data.items.length) notes.push("Звук открывается в Instagram. Доступность зависит от аккаунта.");
+    if (updated) notes.push(studioText("Подборка от ") + updated.slice(0,10) + ".");
+    if (["error", "overdue"].includes(data.refresh?.state)) notes.push(studioText("Ежедневное обновление задерживается."));
+    if (!data.items.length) notes.push(studioText("Пока нет свежих Reels с проверенными метриками и звуком."));
+    if (data.items.length) notes.push(studioText("Звук открывается в Instagram. Доступность зависит от аккаунта."));
     status.textContent = notes.join(" ");
     list.append(...data.items.map(trendCard));
   } catch {
-    status.textContent = "Подборка временно недоступна.";
+    status.textContent = studioText("Подборка временно недоступна.");
   } finally {
     for (const filter of filters) filter.disabled = false;
   }
@@ -1280,3 +1294,8 @@ $("ig-trends-filters").addEventListener("click", event => {
   if (topic) void loadInstagramTrends(topic);
 });
 void loadInstagramTrends();
+
+window.mountReelseexDictation?.({
+  identity: () => state.account && !state.account.personal_cabinet && state.account.csrf,
+  recognize: (blob,signal) => api("dictation",{method:"POST",body:blob,signal,redirect:"error",headers:{"Content-Type":blob.type}}),
+});
