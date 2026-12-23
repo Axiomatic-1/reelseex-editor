@@ -31,7 +31,7 @@
   // Start the authenticated profile fetch before the optional panels or guest fixtures execute.
   let modulesDone=false;
   const modulesReady=new Promise(done=>document.addEventListener("DOMContentLoaded",()=>{modulesDone=true;done();},{once:true}));
-  let bootRead=null, bootSlow=false, telegramInitialized=false;
+  let bootRead=null, bootSlow=false, bootRecovering=false, telegramInitialized=false;
   const TABS = [["studio-home","generation","Студия"],["montage","montage","Монтаж"],["trends","trends","Тренды"],["profile","profile","Профиль"]];
   // иконки таббара — свои SVG (обводка цветом текста), а не эмодзи: одинаковы на всех телефонах и красятся под тему
   const ICONS = {
@@ -219,8 +219,9 @@
     if (d.have !== undefined) e.have = d.have;
     throw e;
   }
-  async function readApi(path, init, timeout) {
-    const bases = [API].concat(API_LIST.filter((base) => base !== API));
+  async function readApi(path, init, timeout, preferConfigured = false) {
+    const preferred = preferConfigured ? API_LIST[0] || API : API;
+    const bases = [preferred].concat(API_LIST.filter((base) => base !== preferred));
     const deadline = performance.now() + timeout;
     const netError = {status: 0, error: "network", message: "Сервер не ответил. Проверь соединение и повтори."};
     for (const [index, base] of bases.entries()) {
@@ -234,7 +235,12 @@
       const timer = setTimeout(() => controller.abort(), remaining / (bases.length - index));
       try {
         const reply = await fetch(base + path, {...init, credentials:"omit", redirect:"error", cache: "no-store", signal: controller.signal});
-        const data = parseReply(reply.status, await reply.text());
+        const text = await reply.text();
+        // WebView can finish a request after AbortController fired. A superseded boot (or
+        // exhausted per-origin budget) must never update even the cached API endpoint.
+        if (init.signal?.aborted) throw netError;
+        if (controller.signal.aborted) continue;
+        const data = parseReply(reply.status, text);
         if (path === "/me" && (!data || typeof data.onboarded !== "boolean")) continue;
         if (base !== API) setApi(base);
         return data;
@@ -260,7 +266,7 @@
     const init = {method, headers};
     if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
     if (opts.file) { headers["Content-Type"] = "application/octet-stream"; init.body = opts.file; }
-    if (method === "GET") return readApi(path, {...init,signal:opts.signal}, opts.timeout || 16000);
+    if (method === "GET") return readApi(path, {...init,signal:opts.signal}, opts.timeout || 16000, opts.preferConfigured === true);
     // При потере ответа исход операции неизвестен. Повтор может создать второй заказ или списание.
     const controller = opts.timeout ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), opts.timeout) : null;
@@ -509,7 +515,7 @@
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(h("div", {class: "top"}, [h("div", null, [brandMark(), h("div", {class: "sub"}, ["загружаю…"])])]));
       if(bootSlow){
-        view.appendChild(stateBox("⏳","Подключаемся к Студии","Профиль ещё загружается. Можно подождать или попробовать снова, не закрывая Telegram.",[
+        view.appendChild(stateBox("⏳",bootRecovering?"Восстанавливаем связь":"Подключаемся к Студии",bootRecovering?"Пробуем получить профиль ещё раз. Можно дождаться ответа, не закрывая Telegram.":"Профиль ещё загружается. Можно подождать или попробовать снова, не закрывая Telegram.",[
           h("button",{class:"act",onclick:()=>boot()},["Попробовать снова"])]));
       }else view.appendChild(skeleton(5));
     } else if (!S.me.onboarded && S.card?.type !== "keys" && !(S.storyVisit && ["reality", "generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
@@ -542,10 +548,13 @@
     // Never trust a deep link or guest mock for this flag. The bot rechecks on entering.
     const mode=DEMO?"guest":S.me?.astra_director_mode;
     const project=mode==="project" || mode==="choice";
-    const ready=project || mode==="owner_demo";
+    const privateOwner=mode==="owner_private_active" || mode==="owner_private_idle";
+    const ready=project || mode==="owner_demo" || privateOwner;
     const note=project
       ?txt("Из твоих кадров: раскадровка и монтаж. Цену увидишь до подтверждения.","A storyboard and edit from your footage. Review the price before confirming.")
       :mode==="owner_demo"?txt("Закрытый тест на готовом клипе. Свои видео не принимаются. Бесплатно.","Private test on a fixed clip. No personal uploads or charge.")
+      :mode==="owner_private_active"?txt("Личная проверка владельца: открой чат, чтобы продолжить или посмотреть статус. Открытие ничего не списывает.","Private owner test: open the chat to continue or view the status. Opening does not charge.")
+      :mode==="owner_private_idle"?txt("Личный режим владельца. Сейчас нет активной проверки; для нового платного прогона требуется новое согласование.","Private owner mode. No active test; a new paid run requires fresh approval.")
       :mode==="guest"?txt("Это демо Студии. Режиссура здесь не запускается.","This is a Studio preview. Directing is unavailable here.")
       :mode==="unavailable"?txt("Для этого аккаунта режиссура пока недоступна. Кредиты не списаны.","Directing is not available for this account. No credits charged.")
       :txt("Не удалось подтвердить доступ. Заказ не создан, кредиты не списаны.","Access could not be verified. No order created or credits charged.");
@@ -557,7 +566,7 @@
       if(typeof tg?.openTelegramLink==="function"){
         try {tg.openTelegramLink(url,{force_request:true});e.preventDefault();} catch { /* anchor retains the exact payload */ }
       }
-    }},[mode==="owner_demo"?txt("Открыть тест в чате","Open test in chat"):txt("Открыть режиссуру в чате","Open directing in chat"),h("span",{"aria-hidden":"true"},["↗"])]):null;
+    }},[privateOwner?txt("Открыть личный режим","Open private mode"):mode==="owner_demo"?txt("Открыть тест в чате","Open test in chat"):txt("Открыть режиссуру в чате","Open directing in chat"),h("span",{"aria-hidden":"true"},["↗"])]):null;
     return h("section",{class:"astra-feature"+(compact?" astra-compact":""),"aria-label":title},[
       h("span",{class:"astra-eyebrow"},[txt("МОНТАЖ / РЕЖИССУРА","EDITING / DIRECTION")]),
       h("strong",{class:"astra-title"},[title]),h("p",{class:"astra-description"},[note]),action,hint]);
@@ -2482,6 +2491,28 @@
     try { out.push("referrer: " + (document.referrer || "нет")); } catch (e) { /* ignore */ }
     return out.join("\n");
   }
+  // Only startup can retry once. The initial request still starts immediately and the
+  // fast path does not add a single probe. Cold WebView transport can be ready just
+  // after the first timeout; warm only the configured primary without initData,
+  // then repeat the same idempotent authenticated profile read, not any order.
+  async function startupProfile(signal, onRetry) {
+    try { return await api("/me", {timeout:10000, signal}); }
+    catch (e) { if (DEMO || signal.aborted || !e || (e.status !== 0 && !e.gateway)) throw e; }
+    onRetry();
+    const warm = new AbortController();
+    const cancel=()=>warm.abort();
+    signal.addEventListener("abort", cancel, {once:true});
+    const timer=setTimeout(cancel, 1500);
+    try {
+      const primary = API_LIST[0];
+      if (!primary || signal.aborted) throw new Error("cancelled");
+      const reply = await fetch(primary + "/health", {method:"GET", credentials:"omit", redirect:"error", cache:"no-store", signal:warm.signal});
+      await reply.text();  // consume within the same small deadline, ignore unauthenticated response content
+    } catch { /* a warm-up failure is not an authoritative profile result */ }
+    finally {clearTimeout(timer);signal.removeEventListener("abort", cancel);}
+    if(signal.aborted) throw {status:0,error:"network",message:"Подключение отменено"};
+    return api("/me", {timeout:8000,signal,preferConfigured:true});
+  }
   async function boot() {
     if(!telegramInitialized){telegramInitialized=true;initTelegram();}
     if ((!window.REELSEEX || !API) && (inTelegram || launchedByTelegram)) {
@@ -2499,10 +2530,10 @@
     }
     bootRead?.abort();
     const attempt=new AbortController(); bootRead=attempt;
-    S.fatal=null;bootSlow=false;render();
+    S.fatal=null;bootSlow=false;bootRecovering=false;render();
     const slow=setTimeout(()=>{if(bootRead===attempt && !S.me){bootSlow=true;render();}},2200);
     try {
-      const me=await api("/me", {timeout:10000,signal:attempt.signal});
+      const me=await startupProfile(attempt.signal,()=>{if(bootRead===attempt){bootSlow=true;bootRecovering=true;render();}});
       if(bootRead!==attempt)return;
       S.me=me;
     } catch (e) {
@@ -2510,7 +2541,7 @@
       if (e.status === 401) { showAuth(); return; }
       S.fatal = () => errorBox(e, () => { S.fatal = null; boot(); });
       render(); return;
-    } finally {clearTimeout(slow);if(bootRead===attempt){bootRead=null;bootSlow=false;}}
+    } finally {clearTimeout(slow);if(bootRead===attempt){bootRead=null;bootSlow=false;bootRecovering=false;}}
     const r = initialRoute();
     S.storyVisit = r?.card?.type === "story";
     if (!S.me.onboarded && !S.storyVisit && !["admin", "keys"].includes(r?.card?.type)) { S.tab = "trends"; render(); return; }

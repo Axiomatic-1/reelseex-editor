@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Reelseex</title>
 <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
-<script defer src="./config.js?v=boot-1"></script>
+<script defer id="launch-config" src="./config.js?v=boot-1"></script>
 <!-- SDK Mini App — локальная копия (webapp/vendor): telegram.org из России без VPN не открывается, и без SDK
      приложение не получало initData. Обновление: см. README «SDK Telegram». -->
 <script defer id="launch-sdk" src="./vendor/telegram-web-app.js"></script>
@@ -427,6 +427,22 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
   retry.addEventListener("click",()=>location.reload());
   let sent=false;
   window.reelseexSignalReady=()=>{const client=window.Telegram?.WebApp;if(!sent&&client){try{client.ready();sent=true;}catch{/* unsupported client */}}};
+  // On a recognizable Telegram launch, start a tiny unauthenticated warm-up as soon
+  // as the trusted config arrives, while the local SDK and UI bundle are still loading.
+  // It is neither the login nor a prerequisite for login. No profile token or cookies.
+  document.getElementById("launch-config").addEventListener("load",()=>{
+    const telegramLaunch=/tgWebApp(Data|Platform|Version)=/.test(location.hash)||Boolean(window.TelegramWebviewProxy)||
+      Boolean(window.external&&typeof window.external.notify==="function");
+    if(!telegramLaunch||!window.REELSEEX?.api)return;
+    try{
+      const base=new URL(String(window.REELSEEX.api));
+      if(base.protocol!=="https:"||base.username||base.password||base.search||base.hash)return;
+      const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),1500);
+      // Do not wait, authenticate, follow redirects, select the API, or let failure delay boot.
+      void fetch(base.href.replace(/\/+$/,"")+"/health",{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:ac.signal})
+        .then(r=>r.body?.cancel()).catch(()=>{}).finally(()=>clearTimeout(timer));
+    }catch{/* no impact on the ordinary startup path */}
+  },{once:true});
   // This shell exists before deferred bundles run. Release Telegram's native splash as soon as the local SDK executes.
   document.getElementById("launch-sdk").addEventListener("load",window.reelseexSignalReady,{once:true});
   window.addEventListener("error",event=>{if(event.target?.id==="launch-app")recover();},true);
@@ -435,7 +451,7 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 </script>
 <nav id="tabbar" class="tabbar" aria-label="Разделы" hidden></nav>
 <div id="toasts" role="status" aria-live="polite"></div>
-<script defer id="launch-app" src="./app.js?v=model-entry-1"></script>
+<script defer id="launch-app" src="./app.js?v=model-entry-recovery-1"></script>
 <script defer src="./admin.js?v=studio-keys-1"></script>
 <script defer src="./color.js?v=ree55-1"></script>
 <script defer src="./anime.js?v=ree66"></script>
