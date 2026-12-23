@@ -637,10 +637,7 @@
   function renderCard(card) {
     switch (card.type) {
       case "promo": return trialPromoEntry();
-      case "help": return section("Помощь",[
-        h("p",null,["Выбери инструмент во «Всех разделах». Проверь цену до запуска. Баланс и операции доступны в профиле. "+(S.me.support || "")]),
-        h("a",{class:"act link",href:"https://reelseex.pro/web-studio/faq",target:"_blank",rel:"noopener noreferrer"},["Частые вопросы и выбор модели"])
-      ]);
+      case "help": return section("Помощь",h("p",null,["Выбери инструмент во «Всех разделах». Проверь цену до запуска. Баланс и операции доступны в профиле. "+(S.me.support || "")]));
       case "past": return renderHistory();
       case "orders": return card.panel ||= studioOrders();
       case "audio": return (card.panel ||= renderAudioPanel(card));
@@ -1014,7 +1011,7 @@
     }
     // пожелание
     // PATCH /montage добавляет уточнение к брифу. Старый текст повторно не отправляем.
-    const ta = keepInput(h("textarea", {rows: 2, maxlength: 1000, "data-dictate": true, disabled: M.busy,
+    const ta = keepInput(h("textarea", {rows: 2, maxlength: 1000, disabled: M.busy,
       "aria-label": mo.wish ? "Уточнение к пожеланию" : "Пожелание",
       placeholder: mo.wish ? "Что изменить? Например, без титров" : "Например, чередуй зал и закаты"}));
     ta.value = M.wishDraft || "";
@@ -1555,7 +1552,7 @@
       W.consent = false;
     })}, ["Сохранить описание"]);
     function field(name, label, placeholder, maxlength) {
-      const el = keepInput(h("textarea", {rows:2, placeholder, maxlength, "data-dictate": true, disabled:W.busy}));
+      const el = keepInput(h("textarea", {rows:2, placeholder, maxlength, disabled:W.busy}));
       const original = item[name] || "";
       el.value = values()[name] ?? original;
       el.addEventListener("input", () => {
@@ -1644,7 +1641,7 @@
   function renderSingleSwapFields(sw) {
     const W = S.swap, sub = sw.subject, lim = sw.limits || {}, subKids = [];
     if (sub) subKids.push(h("p", null, ["✅ " + swapWho(sub)]));
-    const who = keepInput(h("input", {type: "text", "data-dictate": true, "aria-label":"На кого заменить", placeholder: "Например, серая крыса", value: W.text || "", maxlength: "80", autocomplete: "off"}));
+    const who = keepInput(h("input", {type: "text", "aria-label":"На кого заменить", placeholder: "Например, серая крыса", value: W.text || "", maxlength: "80", autocomplete: "off"}));
     who.addEventListener("input", () => { W.text = who.value; });
     who.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); dropFocus(); swapSubject(); } });
     const photos = sub?.photos || [], max = lim.max_photos || 4;
@@ -1659,7 +1656,7 @@
     if (photos.length) {
       const descriptionKey = sw.id + ":" + photos[0].id;
       if (W.descriptionDraft?.key !== descriptionKey) W.descriptionDraft = {key: descriptionKey, text: sub.description || ""};
-      const description = keepInput(h("textarea", {"data-dictate": true, "aria-label":"Описание героя на фото", maxlength:500,
+      const description = keepInput(h("textarea", {"aria-label":"Описание героя на фото", maxlength:500,
         placeholder:"Внешность, одежда и детали героя", disabled:W.busy}));
       description.value = W.descriptionDraft.text;
       description.addEventListener("input", () => { W.descriptionDraft.text = description.value; });
@@ -2449,14 +2446,5 @@
     S.tab = S.montage.cur ? "montage" : "studio-home";
     render();
   }
-  if (!DEMO) window.mountReelseexDictation?.({
-    identity: () => S.me?.id,
-    recognize: async (blob,signal) => {
-      const r=await fetch(API+"/mini-studio/dictation", {method:"POST",body:blob,signal,
-        credentials:"omit",redirect:"error",cache:"no-store",
-        headers:{Authorization:"tma "+tg.initData,"Content-Type":blob.type}});
-      return parseReply(r.status,await r.text());
-    },
-  });
   boot();
 })();

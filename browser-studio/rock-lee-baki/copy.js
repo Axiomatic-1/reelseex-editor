@@ -1,4 +1,3 @@
-const rockLeeCopyText = value => globalThis.ReelseexLocale?.t(value) ?? value;
 const feedback = document.getElementById("feedback");
 let timer;
 for (const button of document.querySelectorAll("[data-copy]")) {
@@ -10,7 +9,7 @@ for (const button of document.querySelectorAll("[data-copy]")) {
     ).join("\n\n") : document.getElementById(button.dataset.copy).textContent;
     try {
       await navigator.clipboard.writeText(text);
-      feedback.textContent = all ? rockLeeCopyText("Все 6 промптов скопированы") : rockLeeCopyText("Промпт скопирован");
+      feedback.textContent = all ? "Все 6 промптов скопированы" : "Промпт скопирован";
       clearTimeout(timer);
       timer = setTimeout(() => { feedback.textContent = ""; }, 2400);
     } catch {

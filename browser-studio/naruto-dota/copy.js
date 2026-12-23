@@ -1,4 +1,3 @@
-const narutoCopyText = value => globalThis.ReelseexLocale?.t(value) ?? value;
 const feedback = document.getElementById("feedback");
 const scenes = [...document.querySelectorAll(".scene")];
 let timer;
@@ -21,7 +20,7 @@ for (const button of document.querySelectorAll("[data-copy]")) {
     ).join("\n\n") : document.getElementById(button.dataset.copy).textContent;
     try {
       await navigator.clipboard.writeText(text);
-      feedback.textContent = all ? narutoCopyText("Все 9 промптов скопированы") : narutoCopyText("Промпт скопирован");
+      feedback.textContent = all ? "Все 9 промптов скопированы" : "Промпт скопирован";
       clearTimeout(timer);
       timer = setTimeout(() => { feedback.textContent = ""; }, 2400);
     } catch {
