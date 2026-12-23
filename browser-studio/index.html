@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <script defer src="/web-studio/static/locale.js?v=ree70-1"></script>
+  <script defer src="/web-studio/static/locale.js?v=ar-1"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101311">
@@ -10,7 +10,7 @@
   <script defer src="/web-studio/dictation.js?v=1"></script>
   <script src="/web-studio/music/panel.js?v=ree70-1" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=ree70-1" defer></script>
-  <script src="/web-studio/static/studio.js?v=ree70-2" defer></script>
+  <script src="/web-studio/static/studio.js?v=ar-1" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/web-studio/"><span>×</span> ReelseeX</a>
@@ -65,6 +65,7 @@
         <a href="#composer" class="button primary">Новый проект <span aria-hidden="true">↗</span></a>
         <a href="#audio-song" id="song-link" class="button outline" hidden>Песня из аудио</a>
         <a href="/web-studio/trends/" class="button outline">Выпуск трендов</a>
+        <a href="#reality" class="button outline">Дополнить реальность</a>
         <a href="#own-media-tools" class="button outline" id="own-media-link" hidden>Обработать свои файлы</a>
       </div>
     </section>
@@ -119,6 +120,13 @@
         </form>
       </section>
     </div>
+    <section id="reality" class="panel" aria-labelledby="reality-title">
+      <p class="eyebrow">Шаблоны</p><h2 id="reality-title">Дополнить реальность</h2>
+      <h3>Бегемот в кафе</h3>
+      <p>Замени героя в шестисекундной сцене. Просмотр и черновик бесплатны.</p>
+      <video controls playsinline preload="none" style="max-width:100%;max-height:40vh" src="/web-studio/templates/cafe.mp4" aria-label="Бегемот в кафе"></video>
+      <p><a class="button outline" href="https://t.me/Reelseex_bot?start=story_cafe" rel="noopener noreferrer">Открыть шаблон в Telegram</a></p>
+    </section>
     <section id="instagram-trends" class="panel ig-trends" aria-labelledby="ig-trends-title">
       <div class="ig-trends-heading">
         <h2 id="ig-trends-title">Тренды Instagram</h2>

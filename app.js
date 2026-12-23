@@ -40,7 +40,7 @@
     radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/>',
     profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5"/>'
   };
-  const TAB_PARENT = {generation:"studio-home",sounds:"trends",radar:"trends"};
+  const TAB_PARENT = {reality:"studio-home",generation:"studio-home",sounds:"trends",radar:"trends"};
   const TAB_NAMES = [...TABS.map(t => t[0]), ...Object.keys(TAB_PARENT)];
   const STYLE_ORDER = ["auto", "talking", "vlog", "sport", "aesthetic", "trend", "ad"];
   const MUSIC = [["trend", "Тренд"], ["library", "Бесплатная"], ["none", "Без музыки"]];
@@ -474,7 +474,7 @@
     if ((m = /^m(\d+)$/.exec(p))) return {tab: "montage", montageId: Number(m[1])};
     if ((m = /^v(\d+)$/.exec(p))) return {tab: "trends", card: {type: "video", id: Number(m[1])}};
     if ((m = /^x(\d+)$/.exec(p))) return {tab: "generation", card: {type: "swap", id: Number(m[1])}};
-    if (p === "story_cafe") return {tab: "generation", card: {type: "story"}};
+    if (p === "story_cafe") return {tab: "reality", card: {type: "story"}};
     if (p === "x") return {tab: "generation"};
     const short = {m: "montage", s: "sounds", t: "trends", r: "radar", p: "profile"};
     if (short[p]) return {tab: short[p]};
@@ -500,7 +500,7 @@
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(h("div", {class: "top"}, [h("div", null, [brandMark(), h("div", {class: "sub"}, ["загружаю…"])])]));
       view.appendChild(skeleton(5));
-    } else if (!S.me.onboarded && S.card?.type !== "keys" && !(S.storyVisit && ["generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
+    } else if (!S.me.onboarded && S.card?.type !== "keys" && !(S.storyVisit && ["reality", "generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(renderOnboarding());
       if (S.onb.step > 0) back = () => { S.onb.step -= 1; haptic(); render(); };
@@ -543,6 +543,7 @@
       account=group("Профиль и помощь");
     const card=(add,label,tab,type,props={})=>add(label,()=>go(tab,{type,...props}));
     visual("Замена героя",()=>go("generation"));
+    visual("Дополнить реальность",()=>go("reality"));
     card(visual,"Аниме · галерея","generation","anime");
     edit("Монтаж",()=>go("montage"));
     card(edit,"Цвет по референсу","montage","color");
@@ -610,6 +611,7 @@
       h("h2",null,["Инструменты"]),
       h("div",{class:"studio-rows"},[
         !DEMO && S.me.mini_studio_enabled ? row("generation","Студия видео и фото","Выбрать модель и формат",()=>go("generation",{type:"mini-studio"})):null,
+        row("generation","Дополнить реальность","Готовые сцены для твоего героя",()=>go("reality")),
         row("montage","Аниме-стили","Посмотреть примеры",()=>go("generation",{type:"anime"})),
         !DEMO ? row("sounds","Песня из аудио","Два варианта по твоей записи",()=>go("studio-home",{type:"audio",tool:"audio-song"})):null,
         row("sounds","Найти звук","Подборка для Reels",()=>go("sounds"))
@@ -627,6 +629,10 @@
       case "studio-home": return renderStudioHome();
       case "montage": return renderMontageTab();
       case "generation": return renderSwapCard();
+      case "reality": return section("Дополнить реальность", [
+        h("p", null, ["Выбери готовую сцену и замени героя. Просмотр и черновик бесплатны."]),
+        h("button", {class: "act", onclick: () => openCard({type: "story"})}, ["Бегемот в кафе · 6 с"])
+      ]);
       case "sounds": return renderSoundsTab();
       case "trends": return renderTrendsTab();
       case "radar": return renderRadarTab();
@@ -1919,7 +1925,6 @@
     } else if (sw.status === "draft") { root.appendChild(head("черновик")); root.appendChild(renderSwapDraft(sw)); }
     else { root.appendChild(head(SWAP_STATUS[sw.status] || sw.status)); root.appendChild(renderSwapState(sw)); }
     if (sw && !card.id) root.appendChild(anime());
-    root.appendChild(section("Готовый сюжет", [h("button", {class: "act", onclick: () => openCard({type: "story"})}, ["Бегемот в кафе · 6 с"])]));
     root.appendChild(renderSwapHistory());
     return root;
   }
