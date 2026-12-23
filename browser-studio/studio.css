@@ -275,3 +275,17 @@ html {scroll-padding-top:88px}
 #music-catalog-details {margin-top:12px}
 .music-tracks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;margin-block:8px}
 .music-track .music-actions {justify-content:space-between}
+/* Compact, keyboard-accessible locale switch. Never occupies the payment CTA. */
+.studio-language-control{display:inline-flex;align-items:center;margin:0;flex:0 0 auto}
+.studio-language-control select{width:auto;min-width:55px;min-height:44px;padding:5px 7px;border:1px solid var(--line,#526056);border-radius:8px;background:var(--back,#101311);color:var(--text,#f3f5ef);font:inherit;font-weight:650}
+.studio-language-new{font-size:.875rem;text-decoration:underline}
+@media(max-width:720px){.topbar>.studio-language-control{order:0}.topbar>.wallet{order:2}.studio-language-new{width:100%}}
+
+.model-faq section {scroll-margin-top:1rem;margin:2rem 0}
+.model-faq summary {padding:.3rem 0;cursor:pointer}
+.model-faq summary:focus-visible {outline:2px solid var(--lime);outline-offset:3px}
+.model-faq p,.model-faq li {max-width:65ch}
+.model-faq details p {margin:.5rem 0 .75rem}
+.model-faq a {color:var(--lime);text-decoration:underline;text-underline-offset:.2em}
+
+.dictation-tools{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.35rem 0 .75rem}.dictation-tools small,.dictation-tools textarea{flex:1 1 100%}.dictation-tools [hidden],[hidden]+.dictation-tools{display:none!important}.dictation-tools button{min-height:44px}
