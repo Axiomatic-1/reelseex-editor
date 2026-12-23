@@ -548,11 +548,12 @@
     // Never trust a deep link or guest mock for this flag. The bot rechecks on entering.
     const mode=DEMO?"guest":S.me?.astra_director_mode;
     const project=mode==="project" || mode==="choice";
-    const privateOwner=mode==="owner_private_active" || mode==="owner_private_idle";
+    const privateOwner=mode==="owner_private_active" || mode==="owner_private_idle" || mode==="owner_queue";
     const ready=project || mode==="owner_demo" || privateOwner;
     const note=project
       ?txt("Из твоих кадров: раскадровка и монтаж. Цену увидишь до подтверждения.","A storyboard and edit from your footage. Review the price before confirming.")
       :mode==="owner_demo"?txt("Закрытый тест на готовом клипе. Свои видео не принимаются. Бесплатно.","Private test on a fixed clip. No personal uploads or charge.")
+      :mode==="owner_queue"?txt("Личная режиссура владельца: выбери модель и опиши сцену в чате. Планирование не списывает кредиты; перед генерацией проверь стоимость.","Private owner directing: choose a model and describe the scene in chat. Planning does not charge; review the price before generation.")
       :mode==="owner_private_active"?txt("Личная проверка владельца: открой чат, чтобы продолжить или посмотреть статус. Открытие ничего не списывает.","Private owner test: open the chat to continue or view the status. Opening does not charge.")
       :mode==="owner_private_idle"?txt("Личный режим владельца. Сейчас нет активной проверки; для нового платного прогона требуется новое согласование.","Private owner mode. No active test; a new paid run requires fresh approval.")
       :mode==="guest"?txt("Это демо Студии. Режиссура здесь не запускается.","This is a Studio preview. Directing is unavailable here.")
