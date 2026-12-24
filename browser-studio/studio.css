@@ -303,7 +303,7 @@ button:not(:disabled),.button,.tile{touch-action:manipulation}
 .intro .intro-actions{align-content:center;align-items:stretch;display:grid;grid-template-columns:1fr;gap:6px;max-width:330px;width:100%;margin-left:auto}
 .intro-actions .button{border-radius:8px;justify-content:space-between;font-size:.925rem;line-height:1.22;text-align:left;padding-block:10px}
 .intro-actions .outline{background:transparent;color:var(--swift);border:0;border-bottom:1px solid #ABBFDE;border-radius:0;padding-inline:4px}
-.intro-actions a[href="#astra-director"]::after{content:"↗";font-size:1.1em}
+.intro-actions a[href="#astra-director"]::after{content:"";flex:none;width:13px;height:13px;background:currentColor;clip-path:polygon(15% 11%,90% 11%,90% 86%,73% 86%,73% 39%,18% 94%,6% 82%,60% 28%,15% 28%)}
 .button,.filters button,.outline{border-radius:10px}
 .button.primary,.filters button[aria-pressed=true]{color:#fff;background:var(--swift)}
 .button.primary:not(:disabled):hover{background:#0D2C69}
