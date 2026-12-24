@@ -35,12 +35,13 @@
   // The trace is an ephemeral, fixed vocabulary of timings. No identity,
   // URLs, header values, prompts, storage or outbound telemetry. Until the
   // signed /me is known, retain only bounded anonymous numbers; discard for
-  // every non-admin and never display the trace on unauthenticated screens.
+  // successful non-admins. A failed network startup may reveal only this
+  // anonymous snapshot in its existing collapsed connection disclosure.
   const startupAppAt=Math.round(performance.now());
   let startupSdkAt=null, startupSerial=0, startupTrace=[];
   const STARTUP_PHASES=new Set(["app_exec","sdk_setup","boot","profile_request","profile_headers",
     "profile_body","profile_valid","profile_invalid","profile_failed","warm_begin","warm_end",
-    "profile_accepted","studio_render","authenticated_render","next_frame"]);
+    "profile_accepted","studio_render","authenticated_render","next_frame","startup_failed"]);
   const STARTUP_OUTCOMES=new Set(["","ok","auth_denied","rate_limited","server","other_http",
     "timeout","cancelled","network"]);
   function startupHttpOutcome(status) {
@@ -61,14 +62,17 @@
     write("boot");
     return write;
   }
+  function formatStartupTrace() {
+    return startupTrace.map(e=>e.phase+" · "+e.ms+" мс"+
+      (e.round?" · запрос "+e.round:"")+(e.entry?" · вход "+e.entry:"")+
+      (e.outcome?" · "+e.outcome:"")).join("\n");
+  }
   function startupDisclosure() {
     const pre=h("pre",{"aria-label":"Этапы запуска"},[]);
     const details=h("details",{class:"diag",ontoggle:()=>{
       if(!details.open)return;
       if(DEMO || !inTelegram || S.me?.is_admin!==true) {pre.textContent="";return;}
-      pre.textContent=startupTrace.map(e=>e.phase+" · "+e.ms+" мс"+
-        (e.round?" · запрос "+e.round:"")+(e.entry?" · вход "+e.entry:"")+
-        (e.outcome?" · "+e.outcome:"")).join("\n");
+      pre.textContent=formatStartupTrace();
     }},[h("summary",null,["Диагностика запуска"]),pre]);
     return details;
   }
@@ -201,13 +205,17 @@
     return h("div", {class: "state"}, [h("div", {class: "big"}, [icon]), title ? h("p", {class: "title"}, [title]) : null, text ? h("p", {class: "hint"}, [text]) : null,
       actions && actions.length ? h("div", {class: "acts center"}, actions) : null]);
   }
-  function errorBox(e, retry) {
+  function errorBox(e, retry, failedStartupTrace=null) {
     const net = !e || e.status === 0;
     const actions = retry ? [h("button", {class: "act", onclick: retry}, ["Повторить"])] : [];
-    if (net && !DEMO) {
-      // «Нет связи» на телефоне при живом сервере: показываем, где именно рвётся (сеть до API / CORS / авторизация)
-      const pre = h("pre", null, [""]);
-      const det = h("details", {class: "diag", ontoggle: () => { if (det.open && !pre.textContent) netDiag(pre); }}, [h("summary", null, ["Проверить связь"]), pre]);
+    if ((net || failedStartupTrace) && !DEMO) {
+      // A failed startup has an anonymous passive trace of the actual
+      // attempt. Opening it makes no additional probe or authenticated read.
+      // Other connectivity errors retain the ordinary diagnostic action.
+      const pre = h("pre", failedStartupTrace?{"aria-label":"Этапы запуска"}:null, [failedStartupTrace || ""]);
+      const det = h("details", {class: "diag", ontoggle: () => {
+        if (!failedStartupTrace && det.open && !pre.textContent) netDiag(pre);
+      }}, [h("summary", null, ["Проверить связь"]), pre]);
       actions.push(det);
     }
     return stateBox(net ? "📡" : "😕", net ? "Нет связи" : "Не получилось", (e && e.message) || "Попробуй ещё раз", actions.length ? actions : null);
@@ -2623,9 +2631,15 @@
       else mark("profile_accepted");
     } catch (e) {
       if(bootRead!==attempt)return;
+      const networkFailure=!DEMO && inTelegram && e && e.status!==401 && e.status!==403 &&
+        (e.status===0 || e.gateway===true);
+      if(networkFailure)mark("startup_failed",0,0,e.status===0?"network":"server");
+      // The snapshot contains fixed phases and numbers only. The existing
+      // error closure is dropped on retry; no account or payload is retained.
+      const failedTrace=networkFailure?formatStartupTrace():null;
       forgetStartupTrace();
       if (e.status === 401) { showAuth(); return; }
-      S.fatal = () => errorBox(e, () => { S.fatal = null; boot(); });
+      S.fatal = () => errorBox(e, () => { S.fatal = null; boot(); }, failedTrace);
       render(); return;
     } finally {clearTimeout(slow);if(bootRead===attempt){bootRead=null;bootSlow=false;bootRecovering=false;}}
     const r = initialRoute();
