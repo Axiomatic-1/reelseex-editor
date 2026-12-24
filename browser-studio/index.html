@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <script defer src="/web-studio/static/locale.js?v=receipt-u2"></script>
+  <script defer src="/web-studio/static/locale.js?v=auth-retry-u1"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F6F8FD">
@@ -10,7 +10,7 @@
   <script defer src="/web-studio/dictation.js?v=1"></script>
   <script src="/web-studio/music/panel.js?v=audio-receipt-u1" defer></script>
   <script src="/web-studio/media-tools/ui.js?v=receipt-u2" defer></script>
-  <script src="/web-studio/static/studio.js?v=receipt-u2" defer></script>
+  <script src="/web-studio/static/studio.js?v=auth-retry-u1" defer></script>
 <link rel="icon" type="image/svg+xml" href="/web-studio/static/strizh-avatar.svg">
 </head>
 <body>
@@ -167,6 +167,7 @@
     <h2 id="login-title">Вход и регистрация</h2><p>Первый вход создаёт аккаунт. Уже пользуешься ботом? Войди через тот же Telegram.</p>
     <button id="telegram-login" class="button primary full" type="button">Войти через Telegram</button>
     <button id="google-login" class="button outline full" type="button">Войти через Google</button>
+    <p id="telegram-login-help" class="quiet">Подтверди вход в Telegram, затем вернись в браузер. Если Telegram не отвечает или сообщает об ошибке подключения, вернись сюда и повтори вход после восстановления связи.</p>
     <p id="login-status" class="quiet" role="status"></p><form method="dialog"><button class="outline" type="submit">Закрыть</button></form>
   </dialog>
   <dialog id="topup-dialog" aria-labelledby="topup-title">

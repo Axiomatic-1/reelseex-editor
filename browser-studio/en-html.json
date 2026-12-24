@@ -254,5 +254,6 @@
   "и укажи счёт.": "and include the invoice reference.",
   "или": "or",
   "против Баки": "vs. Baki",
-  "☰ Все разделы": "☰ All tools"
+  "☰ Все разделы": "☰ All tools",
+  "Подтверди вход в Telegram, затем вернись в браузер. Если Telegram не отвечает или сообщает об ошибке подключения, вернись сюда и повтори вход после восстановления связи.": "Confirm sign-in in Telegram, then return to your browser. If Telegram is unavailable or shows a connection error, come back here and try again once connected."
 }

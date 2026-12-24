@@ -232,5 +232,8 @@
   "Ежедневное обновление задерживается.": "The daily update is delayed.",
   "Пока нет свежих Reels с проверенными метриками и звуком.": "No recent Reels with verified metrics and audio yet.",
   "Звук открывается в Instagram. Доступность зависит от аккаунта.": "Audio opens in Instagram. Availability depends on your account.",
-  "Подборка временно недоступна.": "This edition is temporarily unavailable."
+  "Подборка временно недоступна.": "This edition is temporarily unavailable.",
+  "Открываем окно входа…": "Opening sign-in…",
+  "Не удалось открыть окно входа за 12 секунд. Проверь подключение и повтори вход.": "Sign-in did not open within 12 seconds. Check your connection and try again.",
+  "Нет связи с сервером входа. Проверь подключение и повтори вход.": "Could not reach the sign-in server. Check your connection and try again."
 }

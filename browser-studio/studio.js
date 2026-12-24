@@ -73,13 +73,16 @@ async function api(path, options={}) {
   return reply.json();
 }
 
-let wantsTopup=false, resumeAudioSong=false;
+let wantsTopup=false, resumeAudioSong=false, authBusy=false;
+function syncAuthButtons() {
+  for(const provider of ["telegram","google"]) $(provider+"-login").disabled=authBusy || !state.auth[provider];
+}
 function showLogin() {
   if($("topup-dialog").open)$("topup-dialog").close();
   const labels={telegram:"Telegram",google:"Google"};
   const unavailable=Object.entries(labels).filter(([p])=>!state.auth[p]).map(([,label])=>label);
-  for (const p in labels) $(p+"-login").disabled=!state.auth[p];
-  $("login-status").textContent=unavailable.length ? studioText("Вход через ")+unavailable.join(studioText(" и "))+studioText(" пока недоступен."):"";
+  syncAuthButtons();
+  if(!authBusy)$("login-status").textContent=unavailable.length ? studioText("Вход через ")+unavailable.join(studioText(" и "))+studioText(" пока недоступен."):"";
   if (!$("login-dialog").open) $("login-dialog").showModal();
 }
 const draftKey="reelseex-studio-auth-draft";
@@ -92,8 +95,22 @@ function takeAuthDraft() {
   } catch {}
 }
 async function auth(provider, intent, returnToComposer=false, resumeTopup=false, planTopup=null) {
+  if(authBusy)return;
+  authBusy=true;syncAuthButtons();
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  const authStatus=message=>{
+    if($("login-dialog").open)$("login-status").textContent=message;
+    else if(planTopup && canShowPlanEntry()){
+      $("sbp-entry-status").textContent=message;
+      if(telegramMiniApp)$("sbp-entry-help").open=true;
+    }
+    else if(resumeTopup && $("topup-dialog").open)topupStatus(message);
+    else project(message);
+  };
   try {
-    const redirect=await api("auth/"+provider+"/"+intent,{method:"POST"});
+    authStatus(studioText("Открываем окно входа…"));
+    const redirect=await api("auth/"+provider+"/"+intent,{method:"POST",signal:controller.signal});
     storeSelection();
     try {
       sessionStorage.setItem(draftKey, JSON.stringify(planTopup ? {
@@ -105,13 +122,12 @@ async function auth(provider, intent, returnToComposer=false, resumeTopup=false,
     } catch {}
     location.assign(redirect.url);
   } catch(e) {
-    if($("login-dialog").open)$("login-status").textContent=e.message;
-    else if(planTopup && canShowPlanEntry()){
-      $("sbp-entry-status").textContent=e.message;
-      if(telegramMiniApp)$("sbp-entry-help").open=true;
-    }
-    else if(resumeTopup && $("topup-dialog").open)topupStatus(e.message);
-    else project(e.message);
+    // This timeout applies only to first-party authorization startup. Once
+    // redirected, Telegram controls its own page and consent/return timing.
+    authStatus(controller.signal.aborted ? studioText("Не удалось открыть окно входа за 12 секунд. Проверь подключение и повтори вход.") :
+      e instanceof TypeError ? studioText("Нет связи с сервером входа. Проверь подключение и повтори вход.") : e.message);
+  } finally {
+    clearTimeout(timeout);authBusy=false;syncAuthButtons();
   }
 }
 
