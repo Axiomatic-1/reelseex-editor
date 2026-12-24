@@ -66,11 +66,17 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
     options(duration, current.durations, current.default_duration);
     durationField.hidden = !current.durations.length;
     audioField.hidden = !current.audio?.length;
+    audioField.querySelector("label").textContent = selected().id==="kling-4.5-preview"
+      ? (lang==="en"?"Native model sound · mute after download":"Звук модели включён · можно убрать после получения")
+      : (lang==="en"?"With sound":"Со звуком");
     audio.checked = Boolean(current.audio?.includes(true));
     files.value = "";
     filesField.hidden = !current.references.max_files;
+    const allowsVideo = Boolean(current.references.videos?.[1]);
+    files.accept = "image/jpeg,image/png,image/webp" + (allowsVideo ? ",video/mp4" : "");
+    filesField.querySelector("label").textContent = allowsVideo ? (lang === "en" ? "Photos or video" : "Фото или видео") : "Фото";
     fileHint.textContent = (current.input_hint || "Фото: " + current.references.images.join("–") + ".") +
-      " JPEG, PNG, WebP.";
+      " JPEG, PNG, WebP." + (allowsVideo ? " MP4: " + current.references.videos.join("–") + " (" + current.references.video_seconds.join("–") + (lang === "en" ? " s), up to 40 MB." : " с), до 40 МБ.") : "");
     change();
   }
   function syncModel(preferred) {
@@ -125,12 +131,18 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
         if (length > max) throw new Error("Лимит Studio — " + max.toLocaleString("ru-RU") + " символов. Текст сохранён в поле.");
         if (length > providerMax) throw new Error(selected().name + " принимает до " +
           providerMax.toLocaleString("ru-RU") + " символов. Текст сохранён в поле.");
-        if (refs.length < current.references.min_files || refs.length > current.references.max_files) {
-          throw new Error("Допустимо фото: " + current.references.images.join("–") + ".");
+        const r = {...current.references, videos:current.references.videos || [0,0]};
+        const imageCount = refs.filter(f => f.type.startsWith("image/")).length;
+        const videoCount = refs.filter(f => f.type === "video/mp4").length;
+        if (refs.length < r.min_files || refs.length > r.max_files ||
+            imageCount < r.images[0] || imageCount > r.images[1] ||
+            videoCount < r.videos[0] || videoCount > r.videos[1]) {
+          throw new Error("Допустимо фото: " + r.images.join("–") + (r.videos[1] ? "; MP4: " + r.videos.join("–") : "") + ".");
         }
         for (const file of refs) {
-          if (!limits[file.type] || !file.type.startsWith("image/") || file.size > limits[file.type] * 1048576) {
-            throw new Error("Проверь формат и размер фото. Допустимо JPEG, PNG или WebP до 12 МБ.");
+          if (!limits[file.type] || !(file.type.startsWith("image/") || (r.videos[1] && file.type === "video/mp4")) ||
+              file.size > limits[file.type] * 1048576) {
+            throw new Error(r.videos[1] ? "Допустимо JPEG, PNG или WebP до 12 МБ, MP4 до 40 МБ." : "Проверь формат и размер фото. Допустимо JPEG, PNG или WebP до 12 МБ.");
           }
         }
         const spec = {model: model.value, mode: mode.value, resolution: resolution.value,
@@ -207,7 +219,11 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
       resolution.value = pending.resolution;
       ratio.value = pending.aspect_ratio;
       if (pending.duration) duration.value = String(pending.duration);
-      audio.checked = pending.audio ?? false;
+      const fixedSound = model.value==="kling-4.5-preview" && rule()?.audio?.length===1 && rule().audio[0]===true;
+      audio.checked = fixedSound ? true : pending.audio ?? false;
+      if(fixedSound && pending.audio===false)
+        info.textContent = lang==="en" ? "Previous silent request: retry checks that exact request only. New clips include native sound."
+          : "Старый запрос без звука: повтор проверяет именно его. Новые ролики создаются со звуком модели.";
       paint();
     }
     form.hidden = false;

@@ -1823,7 +1823,7 @@
     if (W.up) box.appendChild(section("Загрузка", [h("div", {class: "up swap"}, [h("div", null, [shortName(W.up.name)]), h("div", {class: "bar"}, [h("i", {style: "width:" + Math.round((W.up.pct || 0) * 100) + "%"})])])]));
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
     if (sw.prices && !nemesis) {
-      const q = sw.quality || "pro", qualities = sw.qualities || ["pro"];
+      const q = sw.quality || "auto", qualities = sw.qualities || [];
       const titles = {wan:"Wan 3.0", pro:"Точное · Kling", lite:"Быстрое · H3", magi:"MAGI-2"};
       const pick = (v) => async () => {
         if (W.busy || q === v) return;
@@ -1834,8 +1834,8 @@
       box.appendChild(section("3. Качество", [
         h("div", {class: "chips"}, qualities.map(v => h("button", {class: "chip", "aria-pressed": String(q === v), disabled: W.busy, onclick: pick(v)},
           [sw.estimate ? titles[v] : titles[v] + " · " + sw.prices[v] + " кр./с"]))),
-        h("p", {class:"hint"}, q === "wan" ? "Wan редактирует исходное видео по референсам в 1080p. В готовом ролике останется исходная звуковая дорожка." : q === "magi"
-          ? "Если MAGI-2 недоступен, кредиты вернутся. Для запуска на Kling выбери его и подтверди цену. MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
+        h("p", {class:"hint"}, !qualities.includes(q) ? "Старый режим больше недоступен. Выбери один из доступных вариантов." : q === "wan" ? "Wan редактирует исходное видео по референсам в 1080p. В готовом ролике останется исходная звуковая дорожка." : q === "magi"
+          ? "Если MAGI-2 недоступен, кредиты вернутся. Для другого способа выбери доступный вариант и подтверди его цену. MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
           : q === "lite"
             ? "Быстрое: герой, место и звук те же, губы идут под оригинальную речь, но движения повторяются по смыслу, а не кадр в кадр. Готово за 5–10 минут."
             : cast
@@ -1884,7 +1884,10 @@
   function renderSwapRedo(sw) {
     const rd = sw.redo, chunks = sw.chunks || [], kids = [];
     const active = rd && (rd.status === "queued" || rd.status === "running");
-    if (!active && !chunks.length && !(rd && rd.status === "error")) return null;
+    // Previously paid passes still show their progress/result, but a retired
+    // Pro route must not advertise a new redo to the customer.
+    const selectableChunks = sw.can?.redo ? chunks : [];
+    if (!active && !selectableChunks.length && !(rd && ["error","done"].includes(rd.status))) return null;
     if (active) {
       const p = rd.progress || {};
       kids.push(h("p", null, [h("span", {class: "spin sm", "aria-hidden": "true"}), " Переделываю отрезок " + (rd.chunk + 1) + (p.title ? " · " + p.title.toLowerCase() : "") + ". Это 5–10 минут, новый ролик придёт в чат."]));
@@ -1892,9 +1895,9 @@
     } else {
       if (rd && rd.status === "error") kids.push(h("p", {class: "warn"}, [rd.error || "Не получилось переделать отрезок. Кредиты вернул."]));
       if (rd && rd.status === "done") kids.push(h("p", {class: "hint"}, ["Отрезок " + (rd.chunk + 1) + " переделан — " + (sw.result?.delivery === "document" ? "новый MP4 в чате." : "отправка оригинала в Telegram не подтверждена; проверь историю заказа.")]));
-      if (chunks.length) {
+      if (selectableChunks.length) {
         kids.push(h("p", {class: "hint", style: "margin:0 0 10px"}, ["Не понравился один момент? Переделаю только этот отрезок: остальной ролик и звук останутся как есть. При неудаче верну кредиты на замену."]));
-        kids.push(h("div", {class: "chips"}, chunks.map((c) => h("button", {class: "act", disabled: S.swap.busy || !sw.can.redo, onclick: () => swapRedo(sw, c)}, [mmss(c.start) + "–" + mmss(c.end) + " · " + c.cost + " кр."]))));
+        kids.push(h("div", {class: "chips"}, selectableChunks.map((c) => h("button", {class: "act", disabled: S.swap.busy || !sw.can.redo, onclick: () => swapRedo(sw, c)}, [mmss(c.start) + "–" + mmss(c.end) + " · " + c.cost + " кр."]))));
       }
     }
     return section("Переделать отрезок", kids);
@@ -1969,7 +1972,7 @@
     }, [
       h("span", {class: "color-entry-icon", "aria-hidden": "true"}, ["✦"]),
       h("span", null, [h("strong", null, ["Студия видео и фото"]),
-        h("small", null, ["Grok, Seedance Mini, Veo и GPT Image"])]),
+        h("small", null, ["Выбрать доступную модель и формат"])]),
       h("span", {"aria-hidden": "true"}, ["›"]),
     ]) : null;
     const head = (sub) => h("div", null, [

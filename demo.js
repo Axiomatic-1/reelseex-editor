@@ -508,23 +508,21 @@
     return !!(sub && (sub.kind === "person" || sub.actors?.some(actor => actor.photos.some(p => p.person))));
   }
   function swapQualities(x) {
-    const choices = x.subject?.mode === "cast" ? ["pro"] : ["pro", "lite"];
-    if (!swapConsent(x.subject)) choices.splice(1, 0, "magi");
-    return ["wan", ...choices];
+    return swapConsent(x.subject) ? ["wan"] : ["wan", "magi"];
   }
   function swapOut(x) {
     const draft = x.status === "draft";
     const qualities = swapQualities(x), quality = x.quality || qualities[0];
-    const prices = {pro: SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: 12, wan: 20}, pps = prices[quality];
+    const prices = {pro: draft ? null : SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: 12, wan: 20}, pps = prices[quality];
     return {id: x.id, status: x.status, quality, prices,
       qualities, source: x.source, subject: x.subject,
-      cost: draft ? (x.source ? Math.ceil(x.source.duration) * pps : null) : (x.charged || null),
+      cost: draft ? (x.source && qualities.includes(quality) ? Math.ceil(x.source.duration) * pps : null) : (x.charged || null),
       credits: user.credits, paid_credits: user.paid_credits, price_per_s: pps, limits: SWAP_LIMITS, needs_consent: swapConsent(x.subject),
       progress: (x.status === "queued" || x.status === "running") ? x.progress || null : null,
       result: x.status === "done" ? {duration: x.source.duration, who: x.subject.name_ru || x.subject.text || "Герои и фон"} : null,
       error: x.status === "error" ? x.error : null, recovery: x.recovery || {},
       chunks: x.status === "done" && !["magi", "wan"].includes(quality) && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
-      can: {go: draft && qualities.includes(quality) && swapReady(x), cancel: draft, redo: x.status === "done" && !["magi", "wan"].includes(quality) && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
+      can: {go: draft && qualities.includes(quality) && swapReady(x), cancel: draft, redo: x.status === "done" && qualities.includes(quality) && !["magi", "wan"].includes(quality) && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
       created_at: x.created_at, updated_at: x.updated_at};
   }
   function swapChunks(x) {
@@ -542,7 +540,7 @@
     steps.forEach((p, i) => setTimeout(() => { x.status = "running"; x.progress = p; x.updated_at = iso(Date.now()); }, 700 + i * 500));
     setTimeout(() => { x.status = "done"; x.progress = null; x.updated_at = iso(Date.now()); }, 700 + steps.length * 500);
   }
-  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: 20, limits: SWAP_LIMITS, qualities: ["wan", "pro", "magi", "lite"]}; });
+  on("GET", /^\/swap\/current$/, () => { const c = currentSwap(); return {swap: c ? swapOut(c) : null, enabled: true, price_per_s: 20, limits: SWAP_LIMITS, qualities: ["wan", "magi"]}; });
   on("POST", /^\/swap$/, () => {
     let c = currentSwap();
     if (!c) { c = swaps[++swapSeq] = {id: swapSeq, status: "draft", source: null, subject: null, charged: 0, created_at: iso(Date.now()), updated_at: iso(Date.now())}; }
@@ -717,13 +715,12 @@
   on("POST", /^\/swap\/(\d+)\/quality$/, ([id], q, b) => {
     const x = draftSwap(id);
     if (!b || !swapQualities(x).includes(b.quality)) throw err(400, "bad_request", "Неверный запрос: quality");
-    if (b.quality === "lite" && x.subject?.mode === "cast") throw err(400, "bad_request", "Быстрая замена доступна для одного героя.");
     x.quality = b.quality; x.updated_at = iso(Date.now());
     return swapOut(x);
   });
   on("POST", /^\/swap\/(\d+)\/redo$/, ([id], q, b) => {
     const x = getSwap(id);
-    if (x.status !== "done" || x.subject?.mode === "cast") throw err(409, "closed", "Переделка отрезка для этой замены недоступна.");
+    if (x.status !== "done" || !swapQualities(x).includes(x.quality) || x.subject?.mode === "cast") throw err(409, "closed", "Переделка отрезка для этой замены недоступна.");
     const c = swapChunks(x)[int(b && b.chunk)];
     if (!c) throw err(400, "bad_request", "Такого куска в ролике нет.");
     charge(c.cost, "swap", "redo:" + x.id);

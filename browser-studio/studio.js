@@ -247,6 +247,8 @@ function syncMode(useSelection=true) {
   const audio=mode.audio || [];
   $("audio-row").hidden=!audio.length;
   $("audio").disabled=audio.length<2;
+  if($("audio-label"))$("audio-label").textContent=studioText(currentModel()?.id==="kling-4.5-preview"
+    ? "Звук модели включён · можно убрать после получения" : "Генерировать звук");
   if(audio.length){
     const sound=prior.audio!==false;
     $("audio").checked=audio.includes(sound)?sound:audio[0];
