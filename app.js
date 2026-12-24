@@ -41,7 +41,8 @@
   let startupSdkAt=null, startupSerial=0, startupTrace=[];
   const STARTUP_PHASES=new Set(["app_exec","sdk_setup","boot","profile_request","profile_headers",
     "profile_body","profile_valid","profile_invalid","profile_failed","warm_begin","warm_end",
-    "profile_accepted","studio_render","authenticated_render","next_frame","startup_failed"]);
+    "profile_accepted","studio_render","authenticated_render","next_frame","startup_failed",
+    "early_warm_wait_begin","early_warm_wait_end","early_warm_skipped"]);
   const STARTUP_OUTCOMES=new Set(["","ok","auth_denied","rate_limited","server","other_http",
     "timeout","cancelled","network"]);
   function startupHttpOutcome(status) {
@@ -2570,11 +2571,32 @@
     try { out.push("referrer: " + (document.referrer || "нет")); } catch (e) { /* ignore */ }
     return out.join("\n");
   }
-  // Only startup can retry once. The initial request still starts immediately and the
-  // fast path does not add a single probe. Cold WebView transport can be ready just
-  // after the first timeout; warm only the configured primary without initData,
-  // then repeat the same idempotent authenticated profile read, not any order.
+  async function waitEarlyWarm(signal,mark) {
+    if(DEMO || !inTelegram)return;
+    const pending=window.reelseexTakeEarlyWarm?.();
+    if(!pending)return;
+    if(API!==API_LIST[0]) {mark("early_warm_skipped");return;} // a cached good alternate is already preferred
+    mark("early_warm_wait_begin");
+    let cancel,timer;
+    const ceiling=new Promise(resolve=>{
+      cancel=()=>resolve("cancelled");
+      signal.addEventListener("abort",cancel,{once:true});
+      // The shell promise is already capped at 1500ms from config load;
+      // this independent ceiling also keeps an inconsistent shell harmless.
+      timer=setTimeout(()=>resolve("timeout"),1500);
+    });
+    let outcome="network";
+    try {outcome=signal.aborted?"cancelled":await Promise.race([pending,ceiling]);}
+    catch { /* warm failure cannot authorize or block login */ }
+    finally {clearTimeout(timer);signal.removeEventListener("abort",cancel);}
+    mark("early_warm_wait_end",0,0,signal.aborted?"cancelled":outcome);
+    if(signal.aborted)throw {status:0,error:"network",message:"Подключение отменено"};
+  }
+  // The opt-in is timing only, never an identity or authorization override.
+  // Ordinary CTAs preserve the existing immediate profile request exactly.
+  const startupWarmProbe=(()=>{try{const p=new URLSearchParams(location.search).getAll("startupWarmProbe");return p.length===1&&p[0]==="1";}catch{return false;}})();
   async function startupProfile(signal, onRetry, mark) {
+    if(startupWarmProbe)await waitEarlyWarm(signal,mark);
     const trace=round=>(phase,entry,outcome)=>mark(phase,round,entry,outcome);
     try { return await api("/me", {timeout:10000, signal,startupTrace:trace(1)}); }
     catch (e) { if (DEMO || signal.aborted || !e || (e.status !== 0 && !e.gateway)) throw e; }

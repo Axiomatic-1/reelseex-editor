@@ -427,9 +427,12 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
   retry.addEventListener("click",()=>location.reload());
   let sent=false;
   window.reelseexSignalReady=()=>{const client=window.Telegram?.WebApp;if(!sent&&client){try{client.ready();sent=true;}catch{/* unsupported client */}}};
-  // On a recognizable Telegram launch, start a tiny unauthenticated warm-up as soon
-  // as the trusted config arrives, while the local SDK and UI bundle are still loading.
-  // It is neither the login nor a prerequisite for login. No profile token or cookies.
+  // Keep the ordinary native CTA behavior exactly as before. Only the single
+  // explicit QA timing flag opts into draining/awaiting this same anonymous
+  // health warm-up. It cannot change identity, authentication or routing.
+  const warmProbe=(()=>{try{const p=new URLSearchParams(location.search).getAll("startupWarmProbe");return p.length===1&&p[0]==="1";}catch{return false;}})();
+  let earlyWarm=null;
+  window.reelseexTakeEarlyWarm=()=>{const pending=earlyWarm;earlyWarm=null;return pending;};
   document.getElementById("launch-config").addEventListener("load",()=>{
     const telegramLaunch=/tgWebApp(Data|Platform|Version)=/.test(location.hash)||Boolean(window.TelegramWebviewProxy)||
       Boolean(window.external&&typeof window.external.notify==="function");
@@ -437,10 +440,30 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
     try{
       const base=new URL(String(window.REELSEEX.api));
       if(base.protocol!=="https:"||base.username||base.password||base.search||base.hash)return;
-      const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),1500);
-      // Do not wait, authenticate, follow redirects, select the API, or let failure delay boot.
+      const ac=new AbortController();
+      if(!warmProbe){
+        // Original fast path: no added prerequisite, no extra GET, no body read.
+        const timer=setTimeout(()=>ac.abort(),1500);
+        void fetch(base.href.replace(/\/+$/,"")+"/health",{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:ac.signal})
+          .then(r=>r.body?.cancel()).catch(()=>{}).finally(()=>clearTimeout(timer));
+        return;
+      }
+      let complete,settled=false;
+      earlyWarm=new Promise(resolve=>{complete=resolve;});
+      const finish=outcome=>{
+        if(settled)return;
+        settled=true;clearTimeout(timer);complete(outcome);
+      };
+      // Resolve the shared result even if WebView is slow to honor abort.
+      const timer=setTimeout(()=>{ac.abort();finish("timeout");},1500);
       void fetch(base.href.replace(/\/+$/,"")+"/health",{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:ac.signal})
-        .then(r=>r.body?.cancel()).catch(()=>{}).finally(()=>clearTimeout(timer));
+        .then(async r=>{
+          // Drain the tiny response before calling the connection warm. Its
+          // body is not used as authentication or retained anywhere.
+          await r.text();
+          finish(r.ok?"ok":r.status>=500?"server":r.status===429?"rate_limited":
+            r.status===401||r.status===403?"auth_denied":"other_http");
+        }).catch(()=>finish("network"));
     }catch{/* no impact on the ordinary startup path */}
   },{once:true});
   // This shell exists before deferred bundles run. Release Telegram's native splash as soon as the local SDK executes.
@@ -451,7 +474,7 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent-text); ou
 </script>
 <nav id="tabbar" class="tabbar" aria-label="Разделы" hidden></nav>
 <div id="toasts" role="status" aria-live="polite"></div>
-<script defer id="launch-app" src="./app.js?v=studio-diag-error-u2"></script>
+<script defer id="launch-app" src="./app.js?v=studio-diag-warm-probe-u4"></script>
 <script defer src="./admin.js?v=studio-keys-1"></script>
 <script defer src="./color.js?v=ree55-1"></script>
 <script defer src="./anime.js?v=receipt-u2"></script>
