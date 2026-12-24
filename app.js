@@ -32,6 +32,47 @@
   let modulesDone=false;
   const modulesReady=new Promise(done=>document.addEventListener("DOMContentLoaded",()=>{modulesDone=true;done();},{once:true}));
   let bootRead=null, bootSlow=false, bootRecovering=false, telegramInitialized=false;
+  // The trace is an ephemeral, fixed vocabulary of timings. No identity,
+  // URLs, header values, prompts, storage or outbound telemetry. Until the
+  // signed /me is known, retain only bounded anonymous numbers; discard for
+  // every non-admin and never display the trace on unauthenticated screens.
+  const startupAppAt=Math.round(performance.now());
+  let startupSdkAt=null, startupSerial=0, startupTrace=[];
+  const STARTUP_PHASES=new Set(["app_exec","sdk_setup","boot","profile_request","profile_headers",
+    "profile_body","profile_valid","profile_invalid","profile_failed","warm_begin","warm_end",
+    "profile_accepted","studio_render","authenticated_render","next_frame"]);
+  const STARTUP_OUTCOMES=new Set(["","ok","auth_denied","rate_limited","server","other_http",
+    "timeout","cancelled","network"]);
+  function startupHttpOutcome(status) {
+    return status>=200&&status<300?"ok":status===401||status===403?"auth_denied":
+      status===429?"rate_limited":status>=500?"server":"other_http";
+  }
+  function forgetStartupTrace() {startupSerial++;startupTrace=[];}
+  function newStartupTrace() {
+    const serial=++startupSerial;
+    startupTrace=[];
+    const write=(phase,round=0,entry=0,outcome="",at=performance.now())=>{
+      if(serial!==startupSerial || !STARTUP_PHASES.has(phase) || !STARTUP_OUTCOMES.has(outcome))return;
+      if(startupTrace.length===32)startupTrace.shift();
+      startupTrace.push({phase,ms:Math.round(at),round,entry,outcome});
+    };
+    write("app_exec",0,0,"",startupAppAt);
+    if(startupSdkAt!==null)write("sdk_setup",0,0,"",startupSdkAt);
+    write("boot");
+    return write;
+  }
+  function startupDisclosure() {
+    const pre=h("pre",{"aria-label":"Этапы запуска"},[]);
+    const details=h("details",{class:"diag",ontoggle:()=>{
+      if(!details.open)return;
+      if(DEMO || !inTelegram || S.me?.is_admin!==true) {pre.textContent="";return;}
+      pre.textContent=startupTrace.map(e=>e.phase+" · "+e.ms+" мс"+
+        (e.round?" · запрос "+e.round:"")+(e.entry?" · вход "+e.entry:"")+
+        (e.outcome?" · "+e.outcome:"")).join("\n");
+    }},[h("summary",null,["Диагностика запуска"]),pre]);
+    return details;
+  }
+
   const TABS = [["studio-home","generation","Студия"],["montage","montage","Монтаж"],["trends","trends","Тренды"],["profile","profile","Профиль"]];
   // иконки таббара — свои SVG (обводка цветом текста), а не эмодзи: одинаковы на всех телефонах и красятся под тему
   const ICONS = {
@@ -219,7 +260,7 @@
     if (d.have !== undefined) e.have = d.have;
     throw e;
   }
-  async function readApi(path, init, timeout, preferConfigured = false) {
+  async function readApi(path, init, timeout, preferConfigured = false, startup = null) {
     const preferred = preferConfigured ? API_LIST[0] || API : API;
     const bases = [preferred].concat(API_LIST.filter((base) => base !== preferred));
     const deadline = performance.now() + timeout;
@@ -234,17 +275,25 @@
       // Оставляем время запасным входам, даже если первый завис на CORS, TLS или чтении тела.
       const timer = setTimeout(() => controller.abort(), remaining / (bases.length - index));
       try {
+        startup?.("profile_request",index+1);
         const reply = await fetch(base + path, {...init, credentials:"omit", redirect:"error", cache: "no-store", signal: controller.signal});
+        startup?.("profile_headers",index+1,startupHttpOutcome(reply.status));
         const text = await reply.text();
+        startup?.("profile_body",index+1);
         // WebView can finish a request after AbortController fired. A superseded boot (or
         // exhausted per-origin budget) must never update even the cached API endpoint.
         if (init.signal?.aborted) throw netError;
-        if (controller.signal.aborted) continue;
+        if (controller.signal.aborted) {startup?.("profile_failed",index+1,"timeout");continue;}
         const data = parseReply(reply.status, text);
-        if (path === "/me" && (!data || typeof data.onboarded !== "boolean")) continue;
+        if (path === "/me" && (!data || typeof data.onboarded !== "boolean")) {
+          startup?.("profile_invalid",index+1);continue;
+        }
+        startup?.("profile_valid",index+1,"ok");
         if (base !== API) setApi(base);
         return data;
       } catch (e) {
+        startup?.("profile_failed",index+1,init.signal?.aborted?"cancelled":controller.signal.aborted?"timeout":
+          e?.status>0?startupHttpOutcome(e.status):"network");
         if (e && e.status !== undefined && !e.gateway) throw e;
       } finally {
         clearTimeout(timer);
@@ -266,7 +315,8 @@
     const init = {method, headers};
     if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
     if (opts.file) { headers["Content-Type"] = "application/octet-stream"; init.body = opts.file; }
-    if (method === "GET") return readApi(path, {...init,signal:opts.signal}, opts.timeout || 16000, opts.preferConfigured === true);
+    if (method === "GET") return readApi(path, {...init,signal:opts.signal}, opts.timeout || 16000,
+      opts.preferConfigured === true,path==="/me"?opts.startupTrace:null);
     // При потере ответа исход операции неизвестен. Повтор может создать второй заказ или списание.
     const controller = opts.timeout ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), opts.timeout) : null;
@@ -383,6 +433,7 @@
     toast(e.message || httpMessage(e.status));
   }
   function showAuth() {
+    forgetStartupTrace();
     stopPolls();
     S.fatal = () => stateBox("🔒", "Открой приложение из Telegram", "Нажми «Открыть» слева от поля ввода в чате с ботом — так я узнаю, кто ты.",
       [h("button", {class: "act", onclick: () => openBot()}, ["Открыть чат с ботом"])]);
@@ -2358,7 +2409,10 @@
     const me = S.me, P = S.profile, root = h("div");
     if (!P.fresh) { P.fresh = true; reloadMe(); }
     root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, [me.first_name ? me.first_name : "Профиль"]), h("div", {class: "sub"}, [me.username ? "@" + me.username : "профиль"])])]));
-    if (me.is_admin && !DEMO) root.appendChild(section("Владелец", h("button", {class:"act", onclick:()=>openCard({type:"admin"})}, ["Управление"])));
+    if (me.is_admin && !DEMO) root.appendChild(section("Владелец", [
+      h("button", {class:"act", onclick:()=>openCard({type:"admin"})}, ["Управление"]),
+      me.is_admin===true && inTelegram ? startupDisclosure() : null
+    ]));
     // кредиты
     const prices = me.prices || {};
     root.appendChild(section("Баланс", [
@@ -2430,6 +2484,7 @@
       const modeChanged = me.astra_director_mode !== S.me?.astra_director_mode;
       const changed = me.credits !== S.me?.credits || me.paid_credits !== S.me?.paid_credits;
       S.me = me;
+      if(me.is_admin!==true)forgetStartupTrace();
       if (S.montage.cur) S.montage.cur.credits = me.credits;
       if (S.swap.cur) Object.assign(S.swap.cur, {credits: me.credits, paid_credits: paidCredits()});
       if (changed) {
@@ -2511,26 +2566,37 @@
   // fast path does not add a single probe. Cold WebView transport can be ready just
   // after the first timeout; warm only the configured primary without initData,
   // then repeat the same idempotent authenticated profile read, not any order.
-  async function startupProfile(signal, onRetry) {
-    try { return await api("/me", {timeout:10000, signal}); }
+  async function startupProfile(signal, onRetry, mark) {
+    const trace=round=>(phase,entry,outcome)=>mark(phase,round,entry,outcome);
+    try { return await api("/me", {timeout:10000, signal,startupTrace:trace(1)}); }
     catch (e) { if (DEMO || signal.aborted || !e || (e.status !== 0 && !e.gateway)) throw e; }
     onRetry();
     const warm = new AbortController();
     const cancel=()=>warm.abort();
     signal.addEventListener("abort", cancel, {once:true});
     const timer=setTimeout(cancel, 1500);
+    mark("warm_begin");
+    let warmOutcome="network";
     try {
       const primary = API_LIST[0];
       if (!primary || signal.aborted) throw new Error("cancelled");
       const reply = await fetch(primary + "/health", {method:"GET", credentials:"omit", redirect:"error", cache:"no-store", signal:warm.signal});
       await reply.text();  // consume within the same small deadline, ignore unauthenticated response content
+      warmOutcome=startupHttpOutcome(reply.status);
     } catch { /* a warm-up failure is not an authoritative profile result */ }
-    finally {clearTimeout(timer);signal.removeEventListener("abort", cancel);}
+    finally {clearTimeout(timer);signal.removeEventListener("abort", cancel);
+      mark("warm_end",0,0,signal.aborted?"cancelled":warm.signal.aborted?"timeout":warmOutcome);}
     if(signal.aborted) throw {status:0,error:"network",message:"Подключение отменено"};
-    return api("/me", {timeout:8000,signal,preferConfigured:true});
+    return api("/me", {timeout:8000,signal,preferConfigured:true,startupTrace:trace(2)});
+  }
+  function renderStartup(mark) {
+    render();
+    const studio=Boolean(document.querySelector("#view .studio-home h1"));
+    if(S.me&&!S.fatal)mark(studio?"studio_render":"authenticated_render");
+    if(studio)requestAnimationFrame(()=>requestAnimationFrame(()=>mark("next_frame")));
   }
   async function boot() {
-    if(!telegramInitialized){telegramInitialized=true;initTelegram();}
+    if(!telegramInitialized){telegramInitialized=true;initTelegram();startupSdkAt=Math.round(performance.now());}
     if ((!window.REELSEEX || !API) && (inTelegram || launchedByTelegram)) {
       // A missed config.js on a real launch must not display fictional credits/orders.
       S.fatal = () => stateBox("⚠️", "Не загрузились настройки Студии", "Обнови приложение, чтобы открыть свой профиль.", [
@@ -2546,34 +2612,38 @@
     }
     bootRead?.abort();
     const attempt=new AbortController(); bootRead=attempt;
+    const mark=newStartupTrace();
     S.fatal=null;bootSlow=false;bootRecovering=false;render();
     const slow=setTimeout(()=>{if(bootRead===attempt && !S.me){bootSlow=true;render();}},2200);
     try {
-      const me=await startupProfile(attempt.signal,()=>{if(bootRead===attempt){bootSlow=true;bootRecovering=true;render();}});
+      const me=await startupProfile(attempt.signal,()=>{if(bootRead===attempt){bootSlow=true;bootRecovering=true;render();}},mark);
       if(bootRead!==attempt)return;
       S.me=me;
+      if(DEMO || !inTelegram || me.is_admin!==true)forgetStartupTrace();
+      else mark("profile_accepted");
     } catch (e) {
       if(bootRead!==attempt)return;
+      forgetStartupTrace();
       if (e.status === 401) { showAuth(); return; }
       S.fatal = () => errorBox(e, () => { S.fatal = null; boot(); });
       render(); return;
     } finally {clearTimeout(slow);if(bootRead===attempt){bootRead=null;bootSlow=false;bootRecovering=false;}}
     const r = initialRoute();
     S.storyVisit = r?.card?.type === "story";
-    if (!S.me.onboarded && !S.storyVisit && !["admin", "keys"].includes(r?.card?.type)) { S.tab = "trends"; render(); return; }
+    if (!S.me.onboarded && !S.storyVisit && !["admin", "keys"].includes(r?.card?.type)) { S.tab = "trends"; renderStartup(mark); return; }
     if (r) {
       S.tab = r.tab;
-      if (r.recover) { await swapRecover(...r.recover); render(); return; }
+      if (r.recover) { await swapRecover(...r.recover); renderStartup(mark); return; }
       if (r.card) S.card = r.card;
       if (r.montageId) {
         try { const c = await api("/montage/current", {timeout: 5000}); S.montage.cur = c && c.montage ? c.montage : null; } catch (e) { S.montage.cur = undefined; }
         if (!(S.montage.cur && S.montage.cur.id === r.montageId)) S.card = {type: "montage", id: r.montageId};
       }
-      render(); return;
+      renderStartup(mark); return;
     }
     try { const c = await api("/montage/current", {timeout: 5000}); S.montage.cur = c && c.montage ? c.montage : null; } catch (e) { S.montage.cur = undefined; }
     S.tab = S.montage.cur ? "montage" : "studio-home";
-    render();
+    renderStartup(mark);
   }
   if (!DEMO) modulesReady.then(()=>window.mountReelseexDictation?.({
     identity: () => S.me?.id,
