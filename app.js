@@ -485,7 +485,7 @@
     if (p === "keys" && !DEMO) return {tab:"profile",card:{type:"keys"}};
     if (p === "admin" && S.me && S.me.is_admin && !DEMO) return {tab:"profile",card:{type:"admin"}};
     let m;
-    if ((m = /^recover_(\d+)_(cat|pug|shepherd|source)$/.exec(p))) return {tab: "generation", recover: [Number(m[1]), m[2]]};
+    if ((m = /^recover_(\d+)_(cat|pug|shepherd|source|photo)$/.exec(p))) return {tab: "generation", recover: [Number(m[1]), m[2]]};
     if ((m = /^m(\d+)$/.exec(p))) return {tab: "montage", montageId: Number(m[1])};
     if ((m = /^v(\d+)$/.exec(p))) return {tab: "trends", card: {type: "video", id: Number(m[1])}};
     if ((m = /^x(\d+)$/.exec(p))) return {tab: "generation", card: {type: "swap", id: Number(m[1])}};
@@ -1919,7 +1919,7 @@
     if (!past.length) return h("div");
     return section("Прошлые замены", [h("div", null, past.map((x) => h("div", {class: "item static"}, [Object.keys(x.recovery || {}).length ? h("button", {class: "act", onclick: () => openCard({type: "swap", id: x.id})}, ["Выбрать другой вариант"]) : null, x.can && x.can.redo ? h("button", {class: "act", style: "order:2", onclick: () => openCard({type: "swap", id: x.id})}, ["Переделать отрезок"]) : null, h("div", {class: "grow"}, [
       h("div", {class: "t"}, [(x.subject && (x.subject.name_ru || x.subject.text)) || "замена #" + x.id]),
-      h("div", {class: "m"}, [(Object.keys(x.recovery || {}).length ? "отклонено по правилам генерации" : SWAP_STATUS[x.status] || x.status) + (x.source ? " · " + mmss(x.source.duration) : "") + (x.cost ? " · " + x.cost + " кр." : "") + " · " + ago(x.updated_at)])])])))]);
+      h("div", {class: "m"}, [(Object.keys(x.recovery || {}).length && !(Object.keys(x.recovery || {}).length === 1 && x.recovery.photo) ? "отклонено по правилам генерации" : SWAP_STATUS[x.status] || x.status) + (x.source ? " · " + mmss(x.source.duration) : "") + (x.cost ? " · " + x.cost + " кр." : "") + " · " + ago(x.updated_at)])])])))]);
   }
   function renderStory(card) {
     const tag = h("input", {type: "text", maxlength: 24, placeholder: "Например, petclub",
