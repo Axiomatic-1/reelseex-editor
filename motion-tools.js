@@ -130,7 +130,7 @@ window.openMotionTools = ({catalog, initialTool, request, download, canOrder, on
       await history();
     } catch (error) {
       // A retry uses the same UUID. A fresh quote after an ambiguous response could order twice.
-      uncertain = !error.status || error.status >= 500;
+      uncertain = !error.status || error.status === 408 || error.status >= 500;
       if (!uncertain && error.status !== 402) clearQuote();
       status.textContent = uncertain ? motionText("Ответ потерян. Повтори подтверждение того же заказа или проверь историю.")
         : (motionText(error.message) || motionText("Не удалось запустить заказ."));
@@ -151,6 +151,8 @@ window.openMotionTools = ({catalog, initialTool, request, download, canOrder, on
         const name = motionText(catalog.find(tool => tool.id === item.model)?.name) || item.model;
         const row = node("div", null, "card");
         row.append(node("p", "№" + item.id + " · " + name + " · " + (labels[item.status] || item.status)));
+        if (item.status === "done") row.append(node("small", motionText(item.delivery === "document" ? "Исходный файл отправлен в Telegram" :
+          item.delivery === "sending" ? "Передаём оригинал в Telegram" : "Отправка оригинала в Telegram не подтверждена")));
         if (item.error) row.append(node("p", motionText(item.error)));
         if (item.ready) row.append(button(motionText("Скачать MP4"), async event => {
           const control = event.currentTarget;

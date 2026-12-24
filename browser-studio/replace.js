@@ -79,6 +79,11 @@ function history(items) {
     }
     row.append(summary);
     if(item.status==="done"){
+      const notice=document.createElement("p");notice.className="quiet";
+      notice.textContent=replaceText(item.delivery==="document" ? "Исходный файл отправлен в Telegram" : "Отправка оригинала в Telegram не подтверждена");
+      summary.append(notice);
+    }
+    if(item.status==="done"&&item.delivery!=="unconfirmed"){
       const download=document.createElement("a");
       download.href=base+item.id+"/content";download.textContent=replaceText("Скачать MP4");
       row.append(download);

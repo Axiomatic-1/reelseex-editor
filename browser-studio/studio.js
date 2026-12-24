@@ -581,6 +581,8 @@ function renderAccount() {
         entry.resolution && resolutionLabel(entry.resolution),
         Number.isInteger(entry.credits) && money(entry.credits)];
       row.append(node("span",details.filter(Boolean).join(" · ")));
+      if(entry.status==="done")row.append(node("small",studioText(entry.delivery==="document" ? "Исходный файл отправлен в Telegram" :
+        entry.delivery==="sending" ? "Передаём оригинал в Telegram" : "Отправка оригинала в Telegram не подтверждена"),"quiet"));
       if(entry.url){const a=node("a",studioText("Скачать"));a.href=entry.url;row.append(a);}
       history.append(row);
     }
@@ -692,7 +694,7 @@ async function submitProject(event) {
     const updated=await api("account").catch(()=>null);
     if(state.account===owner){state.account=updated || owner;renderAccount();}
   } catch(e) {
-    if(e.status && e.status<500)state.pending=null;
+    if(e.status>0 && e.status<500 && e.status!==408)state.pending=null;
     project(e.message+(state.pending?studioText(" Повтори отправку тем же действием."):""));
   } finally {
     state.busy=false;workspace.inert=false;

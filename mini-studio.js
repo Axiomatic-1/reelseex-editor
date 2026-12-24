@@ -36,7 +36,7 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
     field("Описание", prompt), promptHint, filesField, button]);
   form.hidden = true;
   panel.append(h("h1", null, ["Студия видео и фото"]), form, info);
-  let models = [], limits = {}, closed = false, busy = false, timer;
+  let models = [], limits = {}, closed = false, busy = false, timer, deliveryChecks = 0;
   prompt.value = draft.prompt || "";
   const selected = () => models.find(item => item.id === model.value);
   const rule = () => selected()?.modes.find(item => item.id === mode.value);
@@ -96,10 +96,13 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
       if (closed) return;
       const order = draft.order;
       info.textContent = "Заказ №" + order.id + " · " + (order.error ||
-        (order.delivery === "history" ? "Оригинал готов в истории Студии" : phases[order.status]));
+        (order.status === "done" && order.delivery !== "document" ?
+          order.delivery === "sending" ? "Оригинал готов; передаём его в Telegram" :
+            "Файл в истории Студии; отправка оригинала в Telegram не подтверждена" : phases[order.status]));
       if (order.history_url) info.append(" · ", h("a", {href: order.history_url, target: "_blank", rel: "noopener noreferrer"}, ["Скачать"]));
       paint();
-      if (["queued", "running"].includes(order.status)) timer = setTimeout(refreshOrder, 5000);
+      if (["queued", "running"].includes(order.status) || (order.delivery === "sending" && deliveryChecks++ < 24))
+        timer = setTimeout(refreshOrder, 5000);
     } catch (error) {
       if (!closed) {
         info.textContent = error.message || "Статус заказа можно проверить в чате.";
@@ -151,14 +154,18 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
           ". Списать " + quote.price + " оплаченных кредитов?")) || closed) return;
         draft.pending = {...spec, quote_id: quote.quote_id, price: quote.price, client_id: crypto.randomUUID()};
       }
+      deliveryChecks = 0;
       draft.order = await api("/mini-studio/generations", {method: "POST", body: draft.pending, timeout: 90000});
       delete draft.pending;
       void onPaid?.();
       clearTimeout(timer);
       await refreshOrder();
     } catch (error) {
-      if (error.status) delete draft.pending;
-      if (!closed) info.textContent = error.message || "Не удалось выполнить запрос.";
+      // A server-side 5xx/408 can arrive after the transaction committed. Reuse
+      // the exact already-confirmed request; a new UUID could debit a second time.
+      if (error.status > 0 && error.status < 500 && error.status !== 408) delete draft.pending;
+      if (!closed) info.textContent = (error.message || "Не удалось выполнить запрос.") +
+        (draft.pending ? " Проверь историю или повтори отправку того же заказа." : "");
     } finally {
       busy = false;
       if (!closed) paint();

@@ -5,7 +5,7 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
   const catalogPath = "/anime/catalog", ordersPath = "/anime/orders";
   const labels = {queued: "В очереди", running: "Генерируется", done: "Ролик отправлен в бот", error: "Не удалось"};
   let catalog, paid, orders = [], style = draft.style || "retro", seconds = draft.seconds || 6;
-  let timer, closed = false, busy = false, pending, status;
+  let timer, closed = false, busy = false, pending = draft.pending, status, deliveryChecks = 0;
 
   const prompt = h("textarea", {id: "anime-prompt", rows: 4, placeholder: "Кто в кадре, что происходит и что говорят герои"});
   prompt.value = draft.prompt || "";
@@ -61,8 +61,9 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
     }
     const cost = catalog?.prices.find((tier) => tier.seconds === seconds)?.credits;
     const active = orders.some((order) => order.status === "queued" || order.status === "running");
-    launch.textContent = busy ? "Отправляю…" : cost ? "Создать за " + cost + " кр." : "Создать ролик";
     const canRetry = !!pending && prompt.value.trim() === pending.prompt && style === pending.style && seconds === pending.duration;
+    launch.textContent = busy ? "Отправляю…" : canRetry ? "Повторить отправку · " + pending.price + " кр." :
+      cost ? "Создать за " + cost + " кр." : "Создать ролик";
     const low = catalog?.available && !active && paid < cost && !canRetry;
     launch.hidden = Boolean(low);
     replenish.hidden = !low || !topUp;
@@ -85,7 +86,9 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
     if (orders.length) {
       history.append(h("h2", null, ["Мои ролики"]), ...orders.map((order) => h("p", {class: "anime-note"},
         ["#" + order.id + " · " + order.seconds + " с · " + (order.error ||
-          (order.delivery === "history" ? "Оригинал готов в истории Студии" : labels[order.status] || order.status)),
+          (order.status === "done" && order.delivery !== "document" ?
+            order.delivery === "sending" ? "Оригинал готов; передаём его в Telegram" :
+              "Файл в истории Студии; отправка оригинала в Telegram не подтверждена" : labels[order.status] || order.status)),
           order.history_url ? h("a", {href:order.history_url, target:"_blank", rel:"noopener noreferrer"}, [" Скачать"]) : ""])));
     }
   }
@@ -108,7 +111,9 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
     }
     if (status === "Не удалось загрузить аниме. Повторяем подключение.") status = "";
     paint();
-    if (orders.some((order) => order.status === "queued" || order.status === "running")) timer = setTimeout(refresh, 6000);
+    if (orders.some((order) => order.status === "queued" || order.status === "running") ||
+        (orders.some((order) => order.delivery === "sending") && deliveryChecks++ < 20))
+      timer = setTimeout(refresh, 6000);
   }
 
   async function submit() {
@@ -119,19 +124,29 @@ window.openAnimePanel = function ({h, api, demo, confirm, onClose, draft = {}, t
     busy = true;
     paint();
     try {
-      if (!(await confirm(title + " · " + seconds + " с. Списать " + cost + " оплаченных кредитов?")) || closed) return;
-      if (!pending || pending.prompt !== scene || pending.style !== style || pending.duration !== seconds || pending.price !== cost) {
+      const sameRequest = pending && pending.prompt === scene && pending.style === style && pending.duration === seconds;
+      if (!sameRequest) {
+        const warning = pending ? "Проверь историю предыдущего заказа: его ответ потерян. Новый заказ может потребовать отдельного списания. " : "";
+        if (!(await confirm(warning + title + " · " + seconds + " с. Списать " + cost + " оплаченных кредитов?")) || closed) return;
         pending = {prompt: scene, style, duration: seconds, price: cost, client_id: crypto.randomUUID()};
       }
+      // Preserve the approved identifier when the card is closed and reopened.
+      Object.assign(draft, {prompt:scene, style, seconds, pending});
+      deliveryChecks = 0;
       const order = await api(ordersPath, {method: "POST", body: pending, timeout: 16000});
       pending = null;
+      delete draft.pending;
       delete draft.prompt; delete draft.style; delete draft.seconds;
       orders = [order, ...orders.filter((item) => item.id !== order.id)];
       status = order.error || "";
       await refresh();
     } catch (error) {
-      status = error.message || "Не удалось запустить генерацию.";
-      if (error.status) pending = null;
+      if (error.status > 0 && error.status < 500 && error.status !== 408) {
+        pending = null;
+        delete draft.pending;
+      }
+      status = (error.message || "Не удалось запустить генерацию.") +
+        (pending ? " Проверь историю или повтори отправку того же заказа." : "");
     } finally {
       busy = false;
       paint();

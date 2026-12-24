@@ -385,13 +385,29 @@ window.mountMusicPanel = function (root, {api, signedIn, onSignIn, onPaid, track
       if(item.tracks.length) {
         const tracks=node("div",undefined,"music-tracks");
         for(const track of item.tracks)tracks.append(trackControls(item,track));
+        const delivery=item.chat_delivery;
+        const summary=node("p",undefined,"quiet");
+        const describe=report => {
+          summary.textContent=report && Number.isInteger(report.total) ?
+            musicText("В Telegram подтверждено") + ": " + report.confirmed + "/" + report.total +
+              (report.sent ? "" : ". " + musicText(report.legacy ?
+                 "Старая выдача не подтверждена; ручная отправка может создать копию." :
+                 "Неподтверждённые дорожки можно скачать здесь без нового заказа.")) : "";
+        };
+        describe(delivery);
+        let last=delivery;
         const send=button(musicText("Получить в Telegram"),async()=>{
           send.disabled=true;
-          try {await api("music/"+encodeURIComponent(item.id)+"/deliver",{method:"POST"});send.textContent=musicText("Отправлено в чат");}
-          catch(e){send.textContent=musicText(e.message)||musicText("Повторить отправку");}
-          finally {send.disabled=false;}
+          try {
+            last=await api("music/"+encodeURIComponent(item.id)+"/deliver",{method:"POST"});
+            describe(last);
+            send.textContent=musicText(last.sent===true ? (last.newly_confirmed===0 ? "Уже доставлено в Telegram" : "Отправлено в чат") : "Доставка не подтверждена");
+          } catch(e) {send.textContent=musicText(e.message)||musicText("Повторить отправку");}
+          finally {send.disabled=!!last && (last.sent===true || last.retryable===0);}
         });
-        row.append(tracks,send);
+        if(delivery?.sent)send.textContent=musicText("Отправлено в чат");
+        if(delivery && (delivery.sent || delivery.retryable===0))send.disabled=true;
+        row.append(tracks,summary,send);
       }
       area.append(row);
     }
@@ -415,7 +431,7 @@ window.mountMusicPanel = function (root, {api, signedIn, onSignIn, onPaid, track
         drawMusicHistory(items);
         music.snapshot=snapshot;
       }
-      if(items.some(item=>item.status==="queued"||item.status==="running")){
+      if(items.some(item=>item.status==="queued"||item.status==="running"||item.chat_delivery?.checking)){
         music.timer=setTimeout(refreshMusicHistory,12000);
       }
     } catch(e){

@@ -643,7 +643,9 @@
     api("/mini-studio/generations").then(({orders})=>{
       status.textContent=orders.length?"":"Заказов пока нет.";
       for(const order of orders)panel.append(section("№"+order.id,[
-        h("p",null,[order.error || ({done:"Готово",queued:"В очереди",running:"В работе",error:"Ошибка"})[order.status] || order.status]),
+        h("p",null,[order.error || (order.status === "done" ? order.delivery === "document" ? "Исходный файл отправлен в Telegram" :
+          order.delivery === "sending" ? "Передаём оригинал в Telegram" : "Отправка оригинала в Telegram не подтверждена" :
+          ({queued:"В очереди",running:"В работе",error:"Ошибка"})[order.status]) || order.status]),
         order.history_url?h("a",{href:order.history_url,target:"_blank",rel:"noopener noreferrer"},["Открыть историю студии"]):null
       ]));
     }).catch(()=>{status.textContent="Не удалось загрузить заказы. Открой историю ещё раз.";});
@@ -1248,7 +1250,15 @@
       if (res.style && res.style !== "auto") head.push(styles[res.style] ? styles[res.style].toLowerCase() : res.style);
       box.appendChild(section(null, [
         h("p", {class: "title", style: "margin:0 0 6px"}, [head.join(" · ")]),
-        DEMO ? h("p", {class: "lead"}, ["Демо завершено. В реальном заказе ролик придёт в чат с ботом."]) : h("p", {class: "lead"}, ["🎥 Ролик — в чате с ботом. ", h("button", {class: "lnk", onclick: () => openBot()}, ["Открыть чат"])]),
+        DEMO ? h("p", {class: "lead"}, ["Демо завершено. В реальном заказе ролик придёт в чат с ботом."]) :
+          res.delivery === "document" && res.file_id ? h("p", {class: "lead"}, ["🎥 Исходный MP4 — в чате с ботом. ",
+            h("button", {class: "lnk", onclick: () => openBot()}, ["Открыть чат"])]) :
+          h("div", {class: "lead"}, [
+            h("p", null, ["Монтаж готов, но отправка документа MP4 не подтверждена. Не запускай новый монтаж ради выдачи."]),
+            h("p", {class: "hint"}, ["В боте открой «Монтаж» → «История» → монтаж №" + mo.id + " → «Получить видео», если кнопка доступна. Это не новый рендер."]),
+            h("button", {class:"lnk", onclick: () => openBot()}, ["Открыть чат"]), " · ",
+            h("button", {class:"lnk", onclick: () => inCard ? pollCardMontage(mo.id) : pollMontage(mo.id)}, ["Проверить отправку"])
+          ]),
         (res.notes || []).length ? h("ul", {class: "notes"}, res.notes.map((n) => h("li", null, [String(n)]))) : null
       ]));
       const mode = res.mode || mo.music;
@@ -1855,7 +1865,9 @@
       setPoll("swap", () => pollSwap(sw.id), 4000);
     } else if (sw.status === "done") {
       const r = sw.result || {};
-      box.appendChild(stateBox("✅", "Готово", DEMO ? "Тестовая замена завершена. Файл в чат не отправляется." : "Ролик" + (r.who ? " с героем «" + r.who + "»" : "") + (r.duration ? " (" + mmss(r.duration) + ")" : "") + (r.delivery === "history" ? " готов в истории замен Студии." : " отправил в чат с ботом."),
+      box.appendChild(stateBox("✅", "Готово", DEMO ? "Тестовая замена завершена. Файл в чат не отправляется." : "Ролик" + (r.who ? " с героем «" + r.who + "»" : "") + (r.duration ? " (" + mmss(r.duration) + ")" : "") + (r.delivery === "document" ? " отправлен исходным MP4 в чат с ботом." : r.delivery === "history" ?
+          " готов в истории замен Студии; отправка оригинала в Telegram не подтверждена." :
+          " готов; отправка оригинала в Telegram не подтверждена. Проверь историю заказа."),
         [DEMO ? null : (r.history_url ? h("button", {class: "act primary", onclick: () => openLink(r.history_url)}, ["Открыть историю студии"]) : h("button", {class: "act primary", onclick: () => openBot()}, ["Открыть чат"])), h("button", {class: "act", disabled: S.swap.busy, onclick: swapNew}, ["Новая замена"])]));
       const redo = renderSwapRedo(sw);
       if (redo) box.appendChild(redo);
@@ -1879,7 +1891,7 @@
       setPoll("swap", () => pollSwap(sw.id), 4000);
     } else {
       if (rd && rd.status === "error") kids.push(h("p", {class: "warn"}, [rd.error || "Не получилось переделать отрезок. Кредиты вернул."]));
-      if (rd && rd.status === "done") kids.push(h("p", {class: "hint"}, ["Отрезок " + (rd.chunk + 1) + " переделан — " + (sw.result?.delivery === "history" ? "оригинал в истории Студии." : "новый ролик в чате.")]));
+      if (rd && rd.status === "done") kids.push(h("p", {class: "hint"}, ["Отрезок " + (rd.chunk + 1) + " переделан — " + (sw.result?.delivery === "document" ? "новый MP4 в чате." : "отправка оригинала в Telegram не подтверждена; проверь историю заказа.")]));
       if (chunks.length) {
         kids.push(h("p", {class: "hint", style: "margin:0 0 10px"}, ["Не понравился один момент? Переделаю только этот отрезок: остальной ролик и звук останутся как есть. При неудаче верну кредиты на замену."]));
         kids.push(h("div", {class: "chips"}, chunks.map((c) => h("button", {class: "act", disabled: S.swap.busy || !sw.can.redo, onclick: () => swapRedo(sw, c)}, [mmss(c.start) + "–" + mmss(c.end) + " · " + c.cost + " кр."]))));

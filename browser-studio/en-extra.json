@@ -107,5 +107,8 @@
   "Открой «Замена героя», добавь свой ролик и фото нового персонажа. Wan 3.0 редактирует исходное видео и сохраняет его звук. Если в карточке есть выбор, «Точный · Kling» сохраняет склейки, а MAGI-2 не предназначена для замены реальных лиц.": "Open Character replacement and add your clip and a picture of the new character. Wan 3.0 edits the original video and retains its audio. If the editor offers other options, Kling keeps the cuts; MAGI-2 is not for replacing real faces.",
   "Где выбрать модель?": "Where do I choose a model?",
   "В боте нажми «Все разделы» → «Видео и фото» → «Создать видео» или «Создать фото». Для песни открой «Музыка и речь». На сайте открой «Модели и цены», а затем выбери модель и режим в форме создания.": "In the bot, open All sections → Video and photos → Create video or Create photo. For a song, open Music and speech. On the website, open Models and prices, then pick the model and mode in the creation form.",
-  "Какая модель подойдёт для моей задачи?": "Which model fits my task?"
+  "Какая модель подойдёт для моей задачи?": "Which model fits my task?",
+  "Исходный файл отправлен в Telegram": "Original file sent to Telegram",
+  "Передаём оригинал в Telegram": "Sending the original to Telegram",
+  "Отправка оригинала в Telegram не подтверждена": "Delivery of the original to Telegram is not confirmed"
 }
