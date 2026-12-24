@@ -51,3 +51,31 @@
 .astra-action{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;margin-block-start:5px;border-radius:10px;padding:10px 13px;background:#d9f4ab;color:#1b2516;font:700 .94rem/1.25 var(--font);text-decoration:none}
 .astra-action:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .astra-command[hidden]{display:none}.astra-compact{border-radius:11px;width:calc(100% - 16px);margin:4px 8px 8px;padding:13px}.astra-compact .astra-title{font-size:1.13rem}.astra-compact .astra-eyebrow{display:none}
+
+/* Стриж №02. Follows the host light/dark setting; never changes Telegram chat chrome. */
+:root,:root[data-theme=dark]{--bg:#101B2C;--card:#192942;--card-hi:#233654;--fg:#F3F7FF;--hint:#B6C7DF;--sub:#C1D0E6;
+ --sep:#394C68;--stroke:#435875;--field:#14233A;--accent:#ACC9FF;--accent-text:#ACC9FF;--on-accent:#102849;
+ --chip:#243752;--chip-on:#2C4469;--glass:#192942;--link:#ACC9FF;--art-bg:#153264;--art-text:#F5F8FF;
+ --violet:#37649C;--pink:#365B89;--aura:none;--glow:none;--shadow:none}
+:root[data-theme=light]{--bg:#F3F6FB;--card:#FFF;--card-hi:#FFF;--fg:#102546;--hint:#455A77;--sub:#334D71;
+ --sep:#CBD6E5;--stroke:#BECDDE;--field:#F4F7FC;--accent:#133987;--accent-text:#133987;--on-accent:#FFF;--glass:#FFF;
+ --link:#133987;--chip:#EBF1FA;--chip-on:#E0EBFF;--aura:none;--glow:none;--shadow:none}
+.studio-kicker{display:flex;align-items:center;gap:8px;color:var(--accent-text);font-weight:750}
+.studio-kicker::before{content:"";width:31px;height:31px;background:url("./assets/logo.svg?v=strizh-1") center/contain no-repeat;flex:none}
+.studio-home h1{margin-top:5px}.studio-home h2{margin-block:24px 10px}
+.brand img,.hero img{background:#E0EBFF;box-shadow:none;border-radius:50%}
+.quick-nav button,.studio-rows,.directory details{border:1px solid var(--stroke)}
+.astra-feature{color:#102546;background:#E0EBFF;border:1px solid #BECEE7;border-radius:16px;gap:6px}
+.astra-feature::before{width:68px;height:68px;right:13px;top:8px;border:0;transform:none;box-shadow:none;opacity:.18;
+ background:url("./assets/strizh-symbol.svg") center/contain no-repeat}
+.astra-eyebrow,.astra-title{color:#133987}.astra-title{max-width:calc(100% - 44px)}
+.astra-description,.astra-command{color:#2D476C}.astra-action{background:#133987;color:#FFF;border-radius:10px}.astra-action:focus-visible{outline-color:#133987}
+.astra-compact .astra-title{max-width:calc(100% - 42px)}.feature-swap{border-radius:16px}
+.color-entry,.color-look{background:var(--card);color:var(--fg);border:1px solid var(--stroke)}.color-entry small,.color-look small{color:var(--sub);opacity:1}.color-entry-icon{color:var(--accent)}
+.color-look[aria-pressed=true],.anime-prices button[aria-pressed=true]{border:2px solid var(--accent);background:var(--chip-on)}
+.color-panel .btn.primary,.color-upload input::file-selector-button{background:var(--accent);color:var(--on-accent)}
+.color-panel .btn.secondary{background:var(--chip-on);color:var(--accent-text)}.color-panel input[type=range]{accent-color:var(--accent)}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+:root .bignum{background:none;color:var(--fg);-webkit-text-fill-color:var(--fg)}.strip .seg,.strip .seg:nth-child(even){background:#254D87}
+#launch-shell>strong:before{content:"";display:block;width:38px;height:38px;margin:0 auto 10px;background:url("./assets/logo.svg?v=strizh-1") center/contain no-repeat}
+@media(prefers-reduced-motion:reduce){.skel{animation:none}.studio-row,.astra-action{transition:none}}

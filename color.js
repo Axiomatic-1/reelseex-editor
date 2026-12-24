@@ -58,7 +58,7 @@
     }});
     const strengthText = h("span", null, ["80%"]);
     const preview = h("button", {class: "btn secondary", onclick: () => process("preview")}, ["Показать до / после"]);
-    const exportButton = h("button", {class: "btn primary", onclick: () => process("export")}, [price ? "Сохранить MP4 · " + price + " кр." : "Сохранить MP4"]);
+    const exportButton = h("button", {class: "btn primary", onclick: () => process("export")}, [price ? "MP4 в чат · " + price + " кр." : "Отправить MP4 в чат"]);
     const cards = looks.map(([id, name, subtitle]) => h("button", {
       type: "button", class: "color-look", "aria-pressed": String(id === look),
       onclick: () => { look = id; invalidate(); sync(); },
@@ -162,10 +162,11 @@
       try {
         const query = new URLSearchParams({look, strength: strength.value});
         if (look === "reference") query.set("palette", palette);
-        if (mode === "export" && price) {
+        if (mode === "export") {
           exportId ||= crypto.randomUUID();
           query.set("client_id", exportId);
-          query.set("price", price);
+          query.set("to_chat","true");
+          if (price) query.set("price", price);
         }
         const response = await send((mode === "preview" ? "/color/preview" : "/color/export") + "?" + query, mode === "preview" ? frame : video, controller.signal);
         if (!response.ok) {
@@ -191,7 +192,10 @@
           result.replaceChildren(h("video", {src: resultURL, controls: true, playsinline: true, preload: "metadata"}),
             h("a", {class: "btn primary", href: resultURL, download: "reelseex-color.mp4"}, ["Скачать MP4"]));
           if (share) result.appendChild(share);
-          status.textContent = "Видео готово.";
+          const delivery = response.headers.get("X-Reelseex-Chat-Delivery");
+          status.textContent = delivery === "sent" ? "Исходный MP4 отправлен в твой чат с ботом." :
+            delivery === "rejected" ? "Telegram не принял файл. Скачай оригинал здесь или повтори отправку." :
+            "Отправка в чат не подтверждена. Скачай оригинал здесь.";
         }
       } catch (error) {
         if (!disposed) status.textContent = error.name === "AbortError" ? "Обработка прервалась." : error.message;

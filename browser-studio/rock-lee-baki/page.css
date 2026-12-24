@@ -19,7 +19,7 @@ summary::after {content:'+';font-size:1.6rem;margin-left:auto;color:var(--dim)}
 details[open] summary::after {content:'−'}
 .content {padding-bottom:18px}
 pre {font: .94rem/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;background:var(--surface);padding:18px;border-radius:14px}
-#feedback:not(:empty) {position:fixed;bottom:32px;left:50%;transform:translateX(-50%);background:var(--lime);padding:10px 20px;color:#101311;border-radius:20px;box-shadow:0 2px 30px #0006;text-align:center}
+#feedback:not(:empty) {position:fixed;bottom:32px;left:50%;transform:translateX(-50%);background:var(--lime);padding:10px 20px;color:white;border-radius:20px;box-shadow:0 2px 30px #0006;text-align:center}
 dialog textarea {height:35vh;margin-block:1rem}
 @media(max-width:720px) {
  main {padding-block:18px 56px}

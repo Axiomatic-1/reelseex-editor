@@ -83,8 +83,13 @@
   const select=document.createElement("select");select.id="studio-language";
   select.setAttribute("aria-label",en?"Interface language":"Язык интерфейса");
   select.title=en?"Interface language":"Язык интерфейса";
-  select.append(new Option("RU","ru"),new Option("EN","en"));select.value=lang;
+  select.autocomplete="off";
+  select.append(new Option("RU","ru",!en,!en),new Option("EN","en",en,en));
   wrap.append(select);anchor.append(wrap);
+  // A history traversal may restore a previous form value after scripts (or
+  // after pageshow). The control describes *this document*, not the last tab.
+  // Never reload, retranslate, or touch a draft to repair the indicator.
+  window.addEventListener("pageshow",()=>setTimeout(()=>{select.value=lang;},0));
   let dirty=false;
   const protect=e=>{if(e.target instanceof Element && e.target!==select && e.target.matches("input,textarea,select")) dirty=true;};
   document.addEventListener("input",protect,true);document.addEventListener("change",protect,true);
