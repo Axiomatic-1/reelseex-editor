@@ -93,7 +93,7 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
     button.disabled = busy || !current || active;
     const cost = current?.prices?.[resolution.value]?.[duration.value || 1];
     button.textContent = busy ? "Подождите…" : draft.pending ? "Повторить отправку" :
-      cost ? "Рассчитать стоимость · " + cost + " кр." : "Рассчитать стоимость";
+      cost ? "Рассчитать стоимость · ≈" + cost + " кр." : "Рассчитать стоимость";
   }
   async function refreshOrder() {
     if (closed || !draft.order) return;
@@ -157,6 +157,10 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
             quote.mode !== spec.mode || quote.aspect_ratio !== spec.aspect_ratio) {
           throw new Error("Параметры расчёта изменились. Обнови страницу.");
         }
+        // The wallet can change after the form opens. Refresh only this preview
+        // from the server's authoritative quote, even if confirmation is canceled.
+        const prices = current.prices?.[spec.resolution];
+        if (prices) prices[spec.duration || 1] = quote.price;
         if (quote.paid_credits < quote.price) {
           throw new Error("Не хватает " + (quote.price - quote.paid_credits) + " оплаченных кредитов.");
         }
