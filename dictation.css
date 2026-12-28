@@ -1,0 +1,11 @@
+/* A single body-level recording control stays in the viewport, above sticky editors. */
+.rx-voice-dock[hidden],.rx-voice-dock [hidden]{display:none!important}
+.rx-voice-dock{position:fixed;z-index:10000;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border:2px solid #b91c32;border-radius:16px;background:#fff;color:#24141a;box-shadow:0 6px 26px #0004;font:600 16px/1.35 system-ui}
+.rx-voice-dock strong{flex:1 1 11rem;overflow-wrap:anywhere}
+.rx-voice-dock span{font-variant-numeric:tabular-nums;white-space:nowrap;color:#91172b}
+.rx-voice-dock button{box-sizing:border-box;min-height:44px;padding:8px 14px;border-radius:10px;font:inherit;white-space:normal;cursor:pointer}
+.rx-voice-stop{background:#a51a30;color:white;border:2px solid #a51a30}
+.rx-voice-cancel{background:#fff;color:#312026;border:1px solid #846d72}
+.rx-voice-dock button:focus-visible{outline:3px solid #154ab6;outline-offset:2px}
+@media(max-width:480px){.rx-voice-dock{width:calc(100% - 24px)}.rx-voice-stop{flex:1 1 10rem}}
+@media(prefers-color-scheme:dark){.rx-voice-dock{background:#25191d;color:#fff;border-color:#ff879d}.rx-voice-dock span{color:#ffb4c1}}

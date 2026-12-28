@@ -79,6 +79,8 @@
   }
 
   const TABS = [["studio-home","generation","Студия"],["montage","montage","Монтаж"],["trends","trends","Тренды"],["profile","profile","Профиль"]];
+  const SIMPLE_TABS=[["profile","profile","Профиль","Profile"],["studio-home","generation","Студия","Studio"],
+    ["music-home","sounds","Музыка","Music"],["video-home","montage","Видео","Video"]];
   // иконки таббара — свои SVG (обводка цветом текста), а не эмодзи: одинаковы на всех телефонах и красятся под тему
   const ICONS = {
     directory: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -90,7 +92,7 @@
     profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5"/>'
   };
   const TAB_PARENT = {reality:"studio-home",generation:"studio-home",sounds:"trends",radar:"trends"};
-  const TAB_NAMES = [...TABS.map(t => t[0]), ...Object.keys(TAB_PARENT)];
+  const TAB_NAMES = [...TABS.map(t => t[0]), ...SIMPLE_TABS.map(t=>t[0]), ...Object.keys(TAB_PARENT)];
   const STYLE_ORDER = ["auto", "talking", "vlog", "sport", "aesthetic", "trend", "ad"];
   const MUSIC = [["trend", "Тренд"], ["library", "Бесплатная"], ["none", "Без музыки"]];
   const PLATFORM = {yt: "▶️ Shorts", tt: "🎵 TikTok", ig: "📸 Reels", vk: "🟦 VK", file: "📎 Файл"};
@@ -115,7 +117,7 @@
     profile: {ledger: undefined, ledgerOpen: false, aboutDraft: null, savingAbout: false},
     // замена героя (§3.7): cur — черновик или идущая замена; info — {enabled, price_per_s, limits}; up — {name, pct} идущей загрузки
     swap: {cur: undefined, info: null, loading: false, error: null, list: null, text: "", link: "", busy: false, up: null, consent: false},
-    cards: {}, timers: {}, renderPending: false
+    cards: {}, timers: {}, renderPending: false, director: null
   };
 
   // ---------- мелкие помощники ----------
@@ -322,6 +324,7 @@
     }
     const headers = {Authorization: "tma " + tg.initData};
     const init = {method, headers};
+    if (path === "/mini-studio/director" || path.startsWith("/mini-studio/director/")) Object.assign(init,{credentials:"omit",redirect:"error",cache:"no-store"});
     if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
     if (opts.file) { headers["Content-Type"] = "application/octet-stream"; init.body = opts.file; }
     if (method === "GET") return readApi(path, {...init,signal:opts.signal}, opts.timeout || 16000,
@@ -442,6 +445,8 @@
     toast(e.message || httpMessage(e.status));
   }
   function showAuth() {
+    S.director?.module?.close();
+    dropFocus();
     forgetStartupTrace();
     stopPolls();
     S.fatal = () => stateBox("🔒", "Открой приложение из Telegram", "Нажми «Открыть» слева от поля ввода в чате с ботом — так я узнаю, кто ты.",
@@ -502,7 +507,16 @@
   // ---------- опросы ----------
   function setPoll(name, fn, ms) { clearTimeout(S.timers[name]); S.timers[name] = setTimeout(() => { delete S.timers[name]; if (document.visibilityState !== "hidden") fn(); }, ms); }
   function stopPolls() { Object.keys(S.timers).forEach((k) => clearTimeout(S.timers[k])); S.timers = {}; }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { stopPolls(); } else render(); });
+  document.addEventListener("visibilitychange", () => {
+    if(document.visibilityState==="hidden"){stopPolls();return;}
+    if(S.profile.topupOpened&&S.tab==="profile"&&!S.card){S.profile.topupOpened=false;S.profile.fresh=true;void reloadMe();}
+    render();
+  });
+  window.addEventListener("focus",()=>{
+    if(S.profile.topupOpened&&S.tab==="profile"&&!S.card&&!document.hidden){
+      S.profile.topupOpened=false;S.profile.fresh=true;void reloadMe();
+    }
+  });
 
   // ---------- навигация ----------
   function go(tab, card) {
@@ -530,12 +544,21 @@
     if (typeof back === "function") back();
     window.scrollTo(0, S.scroll[S.tab] || 0);
   }
+  function simpleNavigation(){return !DEMO&&Boolean(S.me);}
+  const isEnglish=()=>/^en(?:$|[-_])/i.test(tg?.initDataUnsafe?.user?.language_code||navigator.language||"ru");
+  const local=(ru,en)=>isEnglish()?en:ru;
+  function cabinetLink(value){
+    return value==="https://reelseex.pro/web-studio/#profile"?value:null;
+  }
   function initialRoute() {
     let p = "";
     try { p = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || ""; } catch (e) { p = ""; }
     const q = new URLSearchParams(location.search);
     p = String(p || q.get("screen") || q.get("tgWebAppStartParam") || "").trim();
     if (!p) return null;
+    if (p === "director" && !DEMO) return {tab:"studio-home",director:true};
+    if (p === "music" && !DEMO) return {tab:"music-home"};
+    if (p === "video" && !DEMO) return {tab:"video-home"};
     if (p === "promo" && !DEMO) return {tab:"profile",card:{type:"promo"}};
     if (p === "anime" || p === "color") return {tab:"montage",card:{type:p}};
     if (!DEMO && /^media-[a-z0-9.-]+$/.test(p)) return {tab:"montage",card:{type:"media", tool:p.slice(6)}};
@@ -578,17 +601,19 @@
         view.appendChild(stateBox("⏳",bootRecovering?"Восстанавливаем связь":"Подключаемся к Студии",bootRecovering?"Пробуем получить профиль ещё раз. Можно дождаться ответа, не закрывая Telegram.":"Профиль ещё загружается. Можно подождать или попробовать снова, не закрывая Telegram.",[
           h("button",{class:"act",onclick:()=>boot()},["Попробовать снова"])]));
       }else view.appendChild(skeleton(5));
-    } else if (!S.me.onboarded && S.card?.type !== "keys" && !(S.storyVisit && ["reality", "generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
+    } else if (!S.me.onboarded && !simpleNavigation() && !directorEligible() && S.card?.type !== "keys" && !(S.storyVisit && ["reality", "generation", "profile"].includes(S.tab)) && !(S.me.is_admin && S.card?.type === "admin" && !DEMO)) {
       bar.hidden = true; document.body.classList.remove("tabs-on");
       view.appendChild(renderOnboarding());
       view.appendChild(astraButton());
       if (S.onb.step > 0) back = () => { S.onb.step -= 1; haptic(); render(); };
     } else {
-      bar.hidden = false; document.body.classList.add("tabs-on");
+      const directorHome = !simpleNavigation() && !S.card && S.tab==="studio-home" && directorEligible() && S.director?.mode==="enabled";
+      bar.hidden = directorHome; document.body.classList.toggle("tabs-on",!directorHome);
+      document.body.classList.toggle("simple-navigation",simpleNavigation());
       renderTabbar(bar);
       view.appendChild(h("div",{class:"quick-nav"},[
         h("button",{onclick:showSections,"aria-haspopup":"dialog"},[icon("directory"), "Все разделы"]),
-        h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."])
+        simpleNavigation()&&S.tab==="profile"&&!S.card?null:h("button",{class:"wallet",onclick:openCreditProfile},["Баланс · "+S.me.credits+" кр."])
       ]));
       if (DEMO) view.appendChild(h("div", {class: "demo-note"}, [inTelegram ? "Демо-режим: адрес API не задан в config.js" : "Демо-режим: данные ненастоящие, запросов в сеть нет"]));
       if (S.card) { view.appendChild(renderCard(S.card)); back = closeCard; }
@@ -726,7 +751,77 @@
     }).catch(()=>{status.textContent="Не удалось загрузить заказы. Открой историю ещё раз.";});
     return panel;
   }
-  function renderStudioHome() {
+  function directorEligible() {
+    if(DEMO || !S.me) return false;
+    return (S.me.mini_director_enabled===true || S.director?.explicit===true) && S.director?.mode!=="legacy";
+  }
+  function directorNavigate(kind){
+    if(kind==="files"){showSections();return;}
+    if(kind==="library"||kind==="status"){openCard({type:"orders"});return;}
+    if(kind==="music"){openCard({type:"audio"});return;}
+    if(kind==="montage"){go("montage");return;}
+    if(kind==="swap"){go("generation");return;}
+    if(kind==="studio"&&S.me?.mini_studio_enabled){openCard({type:"mini-studio"});return;}
+    showSections();
+  }
+  function directorFallback(d){
+    if(S.director!==d)return;
+    d.module?.close();d.mode="legacy";
+    if(!S.card&&S.tab==="studio-home"){
+      if(!simpleNavigation()&&d.defaultEntry&&S.me.onboarded&&S.montage.cur===undefined){
+        void api("/montage/current",{timeout:5000}).then(c=>{
+          if(S.director!==d||S.card||S.tab!=="studio-home"||document.querySelector(".directory[open]"))return;
+          S.montage.cur=c&&c.montage?c.montage:null;
+          if(S.montage.cur)S.tab="montage";
+          render();
+        }).catch(()=>{});
+      }else if(!simpleNavigation()&&d.defaultEntry&&S.montage.cur&&S.me.onboarded)S.tab="montage";
+      render();
+    }
+  }
+  function renderStudioHome(){
+    if(!directorEligible())return renderLegacyStudioHome();
+    if(!S.director||S.director.owner!==S.me.id){
+      S.director?.module?.close();
+      S.director={owner:S.me.id,mode:"unknown",explicit:false,defaultEntry:false};
+    }
+    const d=S.director;
+    if(d.mode==="enabled"&&d.module){
+      queueMicrotask(()=>{if(S.director===d&&!S.card&&S.tab==="studio-home")d.module.resume();});
+      return d.module.panel;
+    }
+    const english=/^en(?:$|[-_])/i.test(tg?.initDataUnsafe?.user?.language_code||navigator.language||"ru");
+    if(d.mode==="unknown"){
+      d.mode="loading";
+      void (async()=>{
+        try{
+          if(!window.createMiniDirector&&!modulesDone){
+            const script=document.getElementById("launch-director");
+            await new Promise(resolve=>{
+              const timer=setTimeout(done,2500);
+              function done(){clearTimeout(timer);script?.removeEventListener("load",done);script?.removeEventListener("error",done);resolve();}
+              script?.addEventListener("load",done,{once:true});script?.addEventListener("error",done,{once:true});
+            });
+          }
+          if(S.director!==d)return;
+          if(!window.createMiniDirector){directorFallback(d);return;}
+          const data=await api("/mini-studio/director",{timeout:4500});
+          if(S.director!==d)return;
+          if(data?.enabled!==true){directorFallback(d);return;}
+          d.module=window.createMiniDirector({h,api,keepInput,initial:data,language:english?"en":"ru",
+            onNavigate:directorNavigate,onPaid:reloadMe,onUnavailable:()=>directorFallback(d)});
+          d.mode="enabled";
+          if(!S.card&&S.tab==="studio-home")render();
+        }catch{directorFallback(d);}
+      })();
+    }
+    return h("div",{class:"studio-home"},[
+      h("div",{class:"studio-kicker"},["ReelseeX"]),
+      h("h1",null,[english?"Studio":"Студия"]),
+      h("p",{role:"status"},[english?"Checking director availability…":"Проверяем доступность режиссёра…"])
+    ]);
+  }
+  function renderLegacyStudioHome() {
     const row=(ic,label,description,onClick)=>h("button",{class:"studio-row",onclick:onClick},[
       icon(ic),h("span",{class:"row-copy"},[h("strong",null,[label]),h("small",null,[description])]),
       h("span",{class:"chevron","aria-hidden":"true"},["›"])]);
@@ -750,13 +845,50 @@
   }
   function renderTabbar(bar) {
     bar.textContent = "";
-    const current = S.card?.type==="audio" ? "studio-home" : TAB_PARENT[S.tab] || S.tab;
-    TABS.forEach(([id, ic, label]) => bar.appendChild(h("button", {class: "tab", "aria-current": current === id ? "page" : null, onclick: () => { haptic(); go(id); }},
-      [icon(ic), h("span", {class: "lab"}, [label])])));
+    const simple=simpleNavigation(),tabs=simple?SIMPLE_TABS:TABS;
+    let current = S.card?.type==="audio" ? (simple?"music-home":"studio-home") : TAB_PARENT[S.tab] || S.tab;
+    if(simple){
+      if(S.card?.type==="audio"||["music-home","sounds"].includes(S.tab))current="music-home";
+      else if(["generation","montage","video-home","reality"].includes(S.tab))current="video-home";
+      else if(["trends","radar"].includes(S.tab))current="studio-home";
+      else current=S.tab;
+    }
+    tabs.forEach(([id,ic,label,en])=>bar.appendChild(h("button",{class:"tab","aria-current":current===id?"page":null,
+      onclick:()=>{haptic();go(id);}},[icon(ic),h("span",{class:"lab"},[simple?local(label,en):label])])));
+  }
+  function bigRoute(title,subtitle,fn,primary=false){
+    return h("button",{class:"simple-route"+(primary?" simple-primary":""),onclick:fn},[
+      h("strong",null,[title]),subtitle?h("small",null,[subtitle]):null,h("span",{"aria-hidden":"true"},["›"])]);
+  }
+  function renderMusicHome(){
+    return h("div",{class:"simple-home"},[
+      h("h1",null,[local("Музыка","Music")]),
+      bigRoute(local("Создать музыку","Create music"),local("Песня, инструментал, голос","Song, instrumental, voice"),()=>openCard({type:"audio"}),true),
+      bigRoute(local("Песня из аудио","Song from audio"),local("Используй свою запись","Use your own recording"),()=>openCard({type:"audio",tool:"audio-song"})),
+      bigRoute(local("Озвучка, перевод и обработка","Voice, translation and audio tools"),local("Все функции звука","All audio tools"),()=>openCard({type:"audio"})),
+      bigRoute(local("Тренд-звуки","Trending sounds"),null,()=>go("sounds"))
+    ]);
+  }
+  function renderVideoHome(){
+    return h("div",{class:"simple-home"},[
+      h("h1",null,[local("Видео","Video")]),
+      S.me?.mini_studio_enabled?bigRoute(local("Создать видео","Create video"),local("Описание, кадры, модели","Prompt, frames and models"),()=>openCard({type:"mini-studio",kind:"video"}),true):null,
+      bigRoute(local("Монтаж видео","Edit video"),local("Собрать ролик из клипов","Combine clips into a video"),()=>go("montage")),
+      bigRoute(local("Замена героя","Replace a character"),null,()=>go("generation")),
+      bigRoute(local("Мои видео и фото","My videos and photos"),null,()=>openCard({type:"orders"})),
+      h("details",{class:"simple-secondary"},[h("summary",null,[local("Фото и другие инструменты","Photos and other tools")]),
+        S.me?.mini_studio_enabled?bigRoute(local("Создать фото","Create image"),null,()=>openCard({type:"mini-studio",kind:"image"})):null,
+        bigRoute(local("Аниме","Anime"),null,()=>openCard({type:"anime"})),
+        bigRoute(local("Цвет по референсу","Color by reference"),null,()=>openCard({type:"color"})),
+        bigRoute(local("Инструменты видео","Video tools"),null,()=>openCard({type:"media"})),
+        bigRoute(local("Дополнить реальность","Complete reality"),null,()=>go("reality"))])
+    ]);
   }
   function renderTab(tab) {
     switch (tab) {
       case "studio-home": return renderStudioHome();
+      case "music-home": return renderMusicHome();
+      case "video-home": return renderVideoHome();
       case "montage": return renderMontageTab();
       case "generation": return renderSwapCard();
       case "reality": return section("Дополнить реальность", [
@@ -782,6 +914,7 @@
         h("button",{class:"act",onclick:()=>location.reload()},["Обновить"])]);
     }
     switch (card.type) {
+      case "profile-settings": return renderLegacyProfileTab();
       case "promo": return trialPromoEntry();
       case "help": return section("Помощь",[
         h("p",null,["Выбери инструмент во «Всех разделах». Проверь цену до запуска. Баланс и операции доступны в профиле. "+(S.me.support || "")]),
@@ -1162,7 +1295,7 @@
     }
     // пожелание
     // PATCH /montage добавляет уточнение к брифу. Старый текст повторно не отправляем.
-    const ta = keepInput(h("textarea", {rows: 2, maxlength: 1000, "data-dictate": true, disabled: M.busy,
+    const ta = keepInput(h("textarea", {rows: 2, maxlength: 1000, "data-dictate": true, "data-dictate-key": "montage-wish:" + mo.id, disabled: M.busy,
       "aria-label": mo.wish ? "Уточнение к пожеланию" : "Пожелание",
       placeholder: mo.wish ? "Что изменить? Например, без титров" : "Например, чередуй зал и закаты"}));
     ta.value = M.wishDraft || "";
@@ -2429,7 +2562,51 @@
       field, h("button", {type: "submit", class: "act"}, [ru ? "Открыть в боте" : "Open in bot"])
     ]));
   }
-  function renderProfileTab() {
+  function renderProfileTab(){
+    if(!simpleNavigation())return renderLegacyProfileTab();
+    const me=S.me,P=S.profile,root=h("div",{class:"simple-home simple-profile"});
+    if(!P.fresh){P.fresh=true;void reloadMe();}
+    root.append(h("h1",null,[local("Профиль","Profile")]));
+    if(me.first_name||me.username)root.append(h("p",{class:"hint"},[me.first_name||("@"+me.username)]));
+    const total=Number.isSafeInteger(me.credits)&&me.credits>=0?String(me.credits):"—";
+    const generation=Number.isSafeInteger(me.paid_credits)&&me.paid_credits>=0?String(me.paid_credits):"—";
+    const url=cabinetLink(me.payment_url);
+    root.append(section(local("Баланс","Balance"),[
+      h("div",{class:"simple-balance"},[h("strong",null,[total+" "+local("кр.","credits")]),
+        h("span",null,[local("На генерацию: ","For generation: ")+generation+" "+local("кр.","credits")]),
+        Number.isSafeInteger(me.generation_passes)&&me.generation_passes>0?h("span",null,[local("Роликов по пакету: ","Video passes: ")+me.generation_passes]):null]),
+      url?h("a",{class:"simple-route simple-primary simple-topup",href:url,target:"_blank",rel:"noopener noreferrer",
+        onclick:()=>{P.topupOpened=true;P.fresh=false;}},[local("Пополнить","Top up")]):
+        h("button",{class:"simple-route simple-primary",disabled:true},[local("Пополнить","Top up")]),
+      h("small",{class:"hint"},[url?local("Личный кабинет откроется на сайте. Войди при необходимости.","Your account opens on the website. Sign in if needed."):
+        local("Пополнение сейчас недоступно. Проверь позже.","Top-up is temporarily unavailable. Check again later.")]),
+      bigRoute(local("Проверить баланс","Refresh balance"),null,()=>{P.fresh=true;void reloadMe();}),
+      bigRoute(P.ledgerOpen?local("Скрыть историю баланса","Hide balance history"):local("История баланса","Balance history"),null,()=>{
+        P.ledgerOpen=!P.ledgerOpen;if(P.ledgerOpen)loadLedger();render();}),
+      P.ledgerOpen?renderLedger():null
+    ]));
+    const counts=me.studio_counts;
+    const entries=[["video",local("Видео","Videos")],["image",local("Фото","Images")],
+      ["music",local("Музыка","Music")],["montage",local("Монтаж","Edits")]];
+    if(counts&&entries.every(([key])=>Number.isSafeInteger(counts[key])&&counts[key]>=0)){
+      root.append(section(local("Достижения · полученные оригиналы","Achievements · delivered originals"),[
+        h("div",{class:"simple-counts"},entries.map(([key,label])=>h("div",null,[h("strong",null,[String(counts[key])]),h("span",null,[label])]))) ]));
+    }
+    root.append(section(local("История","History"),[
+      bigRoute(local("Мои видео и фото","My videos and photos"),null,()=>openCard({type:"orders"})),
+      bigRoute(local("Моя музыка","My music"),null,()=>openCard({type:"audio"})),
+      bigRoute(local("Мои монтажи","My edits"),null,()=>openCard({type:"past"}))
+    ]));
+    root.append(h("details",{class:"simple-secondary"},[h("summary",null,[local("Настройки и помощь","Settings and help")]),
+      bigRoute(local("Настройки профиля","Profile settings"),null,()=>openCard({type:"profile-settings"})),
+      bigRoute(local("Промокод","Promo code"),null,()=>openCard({type:"promo"})),
+      bigRoute(local("API-ключи","API keys"),null,()=>openCard({type:"keys"})),
+      me.is_admin?bigRoute(local("Управление","Administration"),null,()=>openCard({type:"admin"})):null,
+      bigRoute(local("Помощь","Help"),null,()=>openCard({type:"help"}))
+    ]));
+    return root;
+  }
+  function renderLegacyProfileTab() {
     const me = S.me, P = S.profile, root = h("div");
     if (!P.fresh) { P.fresh = true; reloadMe(); }
     root.appendChild(h("div", {class: "top"}, [h("div", null, [h("h1", null, [me.first_name ? me.first_name : "Профиль"]), h("div", {class: "sub"}, [me.username ? "@" + me.username : "профиль"])])]));
@@ -2506,8 +2683,16 @@
       const me = await api("/me");
       if (!me) return;
       const modeChanged = me.astra_director_mode !== S.me?.astra_director_mode;
+      const directorChanged = me.mini_director_enabled !== S.me?.mini_director_enabled;
       const changed = me.credits !== S.me?.credits || me.paid_credits !== S.me?.paid_credits;
       S.me = me;
+      if(directorChanged&&S.director){
+        if(me.mini_director_enabled===true&&S.director.mode==="legacy")
+          S.director={owner:me.id,mode:"unknown",explicit:false,defaultEntry:false};
+        else if(me.mini_director_enabled!==true&&S.director.mode==="enabled"){
+          S.director.module?.close(); S.director.mode="legacy";
+        }
+      }
       if(me.is_admin!==true)forgetStartupTrace();
       if (S.montage.cur) S.montage.cur.credits = me.credits;
       if (S.swap.cur) Object.assign(S.swap.cur, {credits: me.credits, paid_credits: paidCredits()});
@@ -2517,7 +2702,7 @@
         S.profile.ledger = undefined;
         if (S.profile.ledgerOpen) loadLedger();
       }
-      if (!S.card && (S.tab === "profile" || (modeChanged && S.tab === "studio-home") || (changed && ["generation", "montage"].includes(S.tab)))) render();
+      if (!S.card && (S.tab === "profile" || ((modeChanged || directorChanged) && S.tab === "studio-home") || (changed && ["generation", "montage"].includes(S.tab)))) render();
     }
     catch (e) { if (e.status === 401) showAuth(); }
   }
@@ -2680,8 +2865,10 @@
       render(); return;
     } finally {clearTimeout(slow);if(bootRead===attempt){bootRead=null;bootSlow=false;bootRecovering=false;}}
     const r = initialRoute();
+    S.director?.module?.close();
+    S.director={owner:S.me.id,mode:"unknown",explicit:r?.director===true,defaultEntry:!r};
     S.storyVisit = r?.card?.type === "story";
-    if (!S.me.onboarded && !S.storyVisit && !["admin", "keys"].includes(r?.card?.type)) { S.tab = "trends"; renderStartup(mark); return; }
+    if (!S.me.onboarded && !simpleNavigation() && !directorEligible() && !S.storyVisit && !["admin", "keys"].includes(r?.card?.type)) { S.tab = "trends"; renderStartup(mark); return; }
     if (r) {
       S.tab = r.tab;
       if (r.recover) { await swapRecover(...r.recover); renderStartup(mark); return; }
@@ -2691,6 +2878,9 @@
         if (!(S.montage.cur && S.montage.cur.id === r.montageId)) S.card = {type: "montage", id: r.montageId};
       }
       renderStartup(mark); return;
+    }
+    if(simpleNavigation()){
+      S.tab="profile";S.profile.fresh=true;renderStartup(mark);return;
     }
     try { const c = await api("/montage/current", {timeout: 5000}); S.montage.cur = c && c.montage ? c.montage : null; } catch (e) { S.montage.cur = undefined; }
     S.tab = S.montage.cur ? "montage" : "studio-home";

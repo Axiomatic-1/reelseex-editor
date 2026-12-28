@@ -1,0 +1,66 @@
+/* Director is deliberately a conversation, not another model catalogue. */
+.mini-director {display:flex;flex-direction:column;gap:12px;min-width:0;padding-bottom:calc(12px + var(--safe-b,0px));}
+.mini-director h1 {margin:0;font-size:clamp(23px,6.6vw,32px);line-height:1.13}
+.director-intro {margin:0;color:var(--hint);font-size:14px;line-height:1.5}
+.director-log {display:flex;flex-direction:column;gap:12px;min-width:0;max-height:min(40dvh,450px);overflow-y:auto;overscroll-behavior:contain;padding:2px;scrollbar-width:thin}
+.director-log:empty {display:none}
+.director-msg {border-radius:16px;line-height:1.46;padding:12px 14px;max-width:96%;overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}
+.director-msg p {margin:5px 0}
+.director-user {align-self:flex-end;background:var(--field);border:1px solid var(--stroke);white-space:pre-wrap}
+.director-assistant {align-self:stretch;background:var(--card);border:1px solid var(--stroke)}
+.director-state {display:block;color:var(--hint);font-size:11px;font-weight:650;letter-spacing:.03em}
+.director-quote {display:flex;flex-direction:column;gap:7px;min-width:0;background:var(--field);border:1px solid var(--stroke);border-radius:13px;padding:12px;margin:9px 0 2px}
+.director-quote-price {font-size:24px;font-weight:750}
+.director-quote p,.director-quote small {overflow-wrap:anywhere;white-space:pre-wrap}
+.director-quote-actions,.director-compose-actions,.director-tools,.director-pending {display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.director-action,.director-send {border:1px solid var(--stroke);background:var(--card);color:var(--fg);border-radius:10px;padding:9px 12px;min-height:44px;font:inherit;font-weight:600;white-space:normal;overflow-wrap:anywhere;text-align:center;cursor:pointer}
+.director-action:focus-visible,.director-send:focus-visible,.director-composer textarea:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.director-action:disabled,.director-send:disabled {opacity:.55;cursor:default}
+.director-approve,.director-send {background:var(--accent);color:var(--on-accent);border-color:transparent}
+.director-prompt-detail p {max-height:12rem;overflow:auto}
+.director-status {color:var(--hint);font-size:13px;margin:0}
+.director-status:empty,.director-pending:empty {display:none}
+.director-pending {border:1px solid var(--stroke);border-radius:12px;padding:10px}
+.director-pending p {flex-basis:100%;margin:0;line-height:1.42;font-size:13px}
+.director-composer {display:flex;flex-direction:column;gap:7px;padding:10px;background:var(--card);border:1px solid var(--stroke);border-radius:16px;min-width:0;position:sticky;bottom:calc(8px + var(--safe-b,0px));z-index:4;box-shadow:0 6px 26px rgba(0,0,0,.10)}
+.director-composer textarea {box-sizing:border-box;width:100%;min-height:76px;max-height:35vh;resize:vertical;font:inherit;font-size:16px}
+.director-compose-actions {justify-content:space-between}
+.director-tools {flex:1}
+.director-tools .director-action {font-size:12px;background:transparent;color:var(--hint);padding:6px;min-height:40px}
+@media (max-width:360px) {.director-compose-actions{align-items:stretch}.director-send{width:100%}}
+.director-file-hint {font-size:12px;color:var(--hint);line-height:1.45}
+
+.director-privacy {margin:0;color:var(--hint);font-size:12px;line-height:1.45}
+.director-materials p {font-size:13px;margin:3px 0}
+.director-payment:empty {display:none}
+.director-payment {display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--stroke);border-radius:16px;background:var(--card);line-height:1.45}
+.director-payment p {margin:0}
+.director-payment small {font-size:12px;color:var(--hint)}
+.director-topup {display:flex;align-items:center;justify-content:center;text-decoration:none}
+.director-topup[aria-disabled=true] {opacity:.55;cursor:default}
+/* Four large, plain navigation labels; old tools stay secondary. */
+.simple-navigation .tabbar .lab {font-size:13px;font-weight:650}
+.simple-home {display:flex;flex-direction:column;gap:12px;min-width:0}
+.simple-home h1 {margin:0 0 2px;font-size:clamp(26px,7vw,34px)}
+.simple-home .sec {margin:0;display:flex;flex-direction:column;gap:9px}
+.simple-route {width:100%;position:relative;display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;color:var(--fg);background:var(--card);border:1px solid var(--stroke);border-radius:14px;padding:13px 36px 13px 14px;min-height:54px;font:inherit;line-height:1.35;cursor:pointer;text-decoration:none}
+.simple-route strong {font-size:17px;font-weight:660}
+.simple-route small {font-size:13px;color:var(--hint)}
+.simple-route>span:last-child {position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:24px;color:var(--hint)}
+.simple-primary {background:var(--accent);color:var(--on-accent);border-color:transparent;font-size:17px;font-weight:680}
+.simple-primary small,.simple-primary>span:last-child {color:var(--on-accent)}
+.simple-primary:disabled {opacity:.55;cursor:default}
+.simple-topup {align-items:center;text-align:center;justify-content:center;padding:13px;min-height:52px}
+.simple-secondary {border:1px solid var(--stroke);background:var(--card);border-radius:14px;padding:12px;line-height:1.4}
+.simple-secondary summary {font-size:17px;font-weight:650;cursor:pointer;min-height:44px;display:flex;align-items:center}
+.simple-secondary summary::before {content:"›";margin-right:8px;font-size:22px}
+.simple-secondary[open] summary::before {transform:rotate(90deg)}
+.simple-secondary .simple-route {margin-top:7px}
+.simple-balance {display:flex;flex-direction:column;gap:6px;padding:8px 0}
+.simple-balance strong {font-size:32px;line-height:1.1}
+.simple-balance span {font-size:17px;color:var(--fg)}
+.simple-counts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.simple-counts>div {display:flex;flex-direction:column;gap:4px;background:var(--field);border-radius:10px;padding:10px}
+.simple-counts strong {font-size:24px}
+.simple-counts span {font-size:14px;color:var(--hint)}
+body.simple-navigation.tabs-on .director-composer {bottom:calc(var(--tabbar-h,62px) + 18px + var(--safe-b,0px))}
