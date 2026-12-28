@@ -599,6 +599,15 @@ function renderAccount() {
         entry.resolution && resolutionLabel(entry.resolution),
         Number.isInteger(entry.credits) && money(entry.credits)];
       row.append(node("span",details.filter(Boolean).join(" · ")));
+      if(entry.recovered_original===true) {
+        row.append(node("small",studioText("Восстановлен бесплатно. Кредиты возвращены."),"quiet"));
+        const recoveryPath="/web-studio/generations/"+entry.id+"/recovery-content";
+        if(Number.isSafeInteger(entry.id)&&entry.id>0&&entry.url===recoveryPath){
+          const a=node("a",studioText("Скачать оригинал"));a.href=recoveryPath;row.append(a);
+        }
+        history.append(row);
+        continue;
+      }
       if(entry.status==="done")row.append(node("small",studioText(entry.delivery==="document" ? "Исходный файл отправлен в Telegram" :
         entry.delivery==="sending" ? "Передаём оригинал в Telegram" : "Отправка оригинала в Telegram не подтверждена"),"quiet"));
       if(entry.url){const a=node("a",studioText("Скачать"));a.href=entry.url;row.append(a);}

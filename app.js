@@ -702,12 +702,27 @@
     panel.append(status);
     api("/mini-studio/generations").then(({orders})=>{
       status.textContent=orders.length?"":"Заказов пока нет.";
-      for(const order of orders)panel.append(section("№"+order.id,[
-        h("p",null,[order.error || (order.status === "done" ? order.delivery === "document" ? "Исходный файл отправлен в Telegram" :
-          order.delivery === "sending" ? "Передаём оригинал в Telegram" : "Отправка оригинала в Telegram не подтверждена" :
-          ({queued:"В очереди",running:"В работе",error:"Ошибка"})[order.status]) || order.status]),
-        order.history_url?h("a",{href:order.history_url,target:"_blank",rel:"noopener noreferrer"},["Открыть историю студии"]):null
-      ]));
+      const english=/^en(?:$|[-_])/i.test(tg?.initDataUnsafe?.user?.language_code || navigator.language || "ru");
+      for(const order of orders) {
+        if(order.recovered_original===true) {
+          let link=null;
+          try {
+            const url=new URL(order.history_url);
+            if(url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&!url.search&&url.pathname==="/web-studio/"&&url.hash==="#profile")
+              link=h("a",{href:url.href,target:"_blank",rel:"noopener noreferrer"},[english?"Download original (sign in if needed)":"Скачать оригинал (войти при необходимости)"]);
+          } catch { /* Never expose a malformed or tokenized link. */ }
+          panel.append(section("№"+order.id,[
+            h("p",null,[english?"Error · Recovered at no charge. Credits refunded.":"Ошибка · Восстановлен бесплатно. Кредиты возвращены."]),link
+          ]));
+          continue;
+        }
+        panel.append(section("№"+order.id,[
+          h("p",null,[order.error || (order.status === "done" ? order.delivery === "document" ? "Исходный файл отправлен в Telegram" :
+            order.delivery === "sending" ? "Передаём оригинал в Telegram" : "Отправка оригинала в Telegram не подтверждена" :
+            ({queued:"В очереди",running:"В работе",error:"Ошибка"})[order.status]) || order.status]),
+          order.history_url?h("a",{href:order.history_url,target:"_blank",rel:"noopener noreferrer"},["Открыть историю студии"]):null
+        ]));
+      }
     }).catch(()=>{status.textContent="Не удалось загрузить заказы. Открой историю ещё раз.";});
     return panel;
   }

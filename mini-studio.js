@@ -101,6 +101,19 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
       draft.order = await api("/mini-studio/generations/" + draft.order.id);
       if (closed) return;
       const order = draft.order;
+      if (order.recovered_original === true) {
+        info.textContent = "Заказ №" + order.id + " · " +
+          (lang==="en" ? "Error · Recovered at no charge. Credits refunded." : "Ошибка · Восстановлен бесплатно. Кредиты возвращены.");
+        try {
+          const history = new URL(order.history_url);
+          if (history.protocol==="https:" && !history.username && !history.password && !history.port && !history.search &&
+              history.pathname==="/web-studio/" && history.hash==="#profile")
+            info.append(" · ",h("a",{href:history.href,target:"_blank",rel:"noopener noreferrer"},
+              [lang==="en"?"Download original (sign in if needed)":"Скачать оригинал (войти при необходимости)"]));
+        } catch { /* No unsafe or missing recovery link. */ }
+        paint();
+        return;
+      }
       info.textContent = "Заказ №" + order.id + " · " + (order.error ||
         (order.status === "done" && order.delivery !== "document" ?
           order.delivery === "sending" ? "Оригинал готов; передаём его в Telegram" :

@@ -235,5 +235,7 @@
   "Подборка временно недоступна.": "This edition is temporarily unavailable.",
   "Открываем окно входа…": "Opening sign-in…",
   "Не удалось открыть окно входа за 12 секунд. Проверь подключение и повтори вход.": "Sign-in did not open within 12 seconds. Check your connection and try again.",
-  "Нет связи с сервером входа. Проверь подключение и повтори вход.": "Could not reach the sign-in server. Check your connection and try again."
+  "Нет связи с сервером входа. Проверь подключение и повтори вход.": "Could not reach the sign-in server. Check your connection and try again.",
+  "Восстановлен бесплатно. Кредиты возвращены.": "Recovered at no charge. Credits refunded.",
+  "Скачать оригинал": "Download original"
 }
