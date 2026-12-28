@@ -1611,9 +1611,9 @@
     }
     if (sw.needs_consent && !W.consent) { haptic("warning"); toast("Подтверди, что на фото ты или у тебя есть разрешение этого человека"); return; }
     return swapAct(async () => {
-      if (!(await confirmDialog("Запустить " + ({wan:"Wan 3.0", magi:"MAGI-2", pro:"Kling", lite:"H3", nemesis:"Nemesis"}[sw.quality]) + " за " + sw.cost + " кр.?"))) return;
+      if (!(await confirmDialog("Запустить " + ({wan:"Wan 3.0", magi:"MAGI-2 · по референсам", seedance:"Seedance 2.6 Flash · Edit 720p", pro:"Kling", lite:"H3", nemesis:"Nemesis"}[sw.quality]) + " за " + sw.cost + " кр.?"))) return;
       let r;
-      try { r = await api("/swap/" + sw.id + "/go", {method: "POST", body: {consent: !!W.consent, expected: sw.updated_at, price: sw.cost, ...(sw.quality === "nemesis" ? {model: "nemesis"} : {})}}); }
+      try { r = await api("/swap/" + sw.id + "/go", {method: "POST", body: {consent: !!W.consent, expected: sw.updated_at, price: sw.cost, model: sw.quality}}); }
       catch (e) {
         if (e && e.status === 402) { haptic("warning"); openCard({type: "nocredits", paidOnly: true, need: e.need !== undefined ? e.need : sw.cost, have: e.have !== undefined ? e.have : paidCredits()}); return; }
         throw e;
@@ -1884,7 +1884,7 @@
     // качество: точное (покадрово) или быстрое (дешевле, движение по смыслу)
     if (sw.prices && !nemesis) {
       const q = sw.quality || "auto", qualities = sw.qualities || [];
-      const titles = {wan:"Wan 3.0", pro:"Точное · Kling", lite:"Быстрое · H3", magi:"MAGI-2"};
+      const titles = {wan:"Wan 3.0", pro:"Точное · Kling", lite:"Быстрое · H3", magi:"MAGI-2 · по референсам", seedance:"Seedance 2.6 Flash · Edit 720p"};
       const pick = (v) => async () => {
         if (W.busy || q === v) return;
         W.busy = true; haptic(); render();
@@ -1894,8 +1894,8 @@
       box.appendChild(section("3. Качество", [
         h("div", {class: "chips"}, qualities.map(v => h("button", {class: "chip", "aria-pressed": String(q === v), disabled: W.busy, onclick: pick(v)},
           [sw.estimate ? titles[v] : titles[v] + " · " + sw.prices[v] + " кр./с"]))),
-        h("p", {class:"hint"}, !qualities.includes(q) ? "Старый режим больше недоступен. Выбери один из доступных вариантов." : q === "wan" ? "Wan редактирует исходное видео по референсам в 1080p. В готовом ролике останется исходная звуковая дорожка." : q === "magi"
-          ? "Если MAGI-2 недоступен, кредиты вернутся. Для другого способа выбери доступный вариант и подтверди его цену. MAGI не поддерживает реальные лица, публичных личностей и персонажей, защищённых авторским правом."
+        h("p", {class:"hint"}, !qualities.includes(q) ? "Старый режим больше недоступен. Выбери один из доступных вариантов." : q === "seedance" ? "Seedance 2.6 Flash (FrameHush): редактирование планов в 720p с восстановлением исходного звука. Точность замены проверяется до выдачи." : q === "wan" ? "Wan редактирует исходное видео по референсам в 1080p. В готовом ролике останется исходная звуковая дорожка." : q === "magi"
+          ? "MAGI-2 генерирует планы заново по референсам, точное сохранение движения не гарантируется. Если не получится, кредиты вернутся. MAGI не поддерживает реальные лица, публичных личностей и защищённых персонажей."
           : q === "lite"
             ? "Быстрое: герой, место и звук те же, губы идут под оригинальную речь, но движения повторяются по смыслу, а не кадр в кадр. Готово за 5–10 минут."
             : cast

@@ -1,4 +1,5 @@
 {
+  "Обнови страницу замены и подтверди новую модель. Черновик и файлы сохранены, кредиты не списаны.": "Refresh the replacement page and confirm the new model. Your draft and files have been kept; no credits were charged.",
   "Ссылка истекла или уже использована. Открой «Баланс» в боте заново.": "This link has expired or has already been used. Open Balance in the bot again.",
   "Открой кабинет в браузере": "Open your account in a browser",
   "Скопировано. Вставь ссылку в Safari или Chrome.": "Copied. Paste the link into Safari or Chrome.",
@@ -296,5 +297,20 @@
   "Дорожка 9": "Track 9",
   "Дорожка 10": "Track 10",
   "Дорожка 11": "Track 11",
-  "Дорожка 12": "Track 12"
+  "Дорожка 12": "Track 12",
+  "Если выбрано «по описанию», файл не нужен. Чтобы оживить или взять за основу свой кадр, добавь фото. Для изменения героя существующей съёмки открой «Замена героя». «Референс» означает пример: модель ориентируется на него, но не делает точную копию.": "A text-only mode needs no file. Attach a photo to animate it or use it as inspiration. To change a character in existing footage, open Character replacement. A reference is a guide, not a promise of an exact copy.",
+  "Muse2: ролик до 30 секунд в 720p": "Muse2: clips up to 30 seconds in 720p",
+  "Создаёт видео по описанию, одному первому кадру или референсам. От 1 до 30 секунд за один проход. В Studio можно приложить до пяти фото и один MP4 длиной 2–30 секунд. Звук не гарантирован; это не редактирование готового ролика.": "Makes a 1–30 second video from a prompt, an opening frame or references. Studio takes up to five photos and one 2–30 second MP4. Audio is not guaranteed; this does not edit existing footage.",
+  "WAN 3.0: короткий ролик по описанию или референсам": "WAN 3.0: short clips from a prompt or references",
+  "Создаёт видео от 3 до 15 секунд по описанию или примерам; фиксированный первый и последний кадры не поддерживаются. Звук можно отключить.": "Makes a 3–15 second video from the prompt or references. Fixed first and last frames are not supported. Audio is optional.",
+  "Например: «Пар над чашкой поднимается пять секунд, камера неподвижна».": "Try: “Steam rises from a cup for five seconds. The camera stays still.”",
+  "HappyWan: новая сцена на 10–45 секунд": "HappyWan: generate a 10–45 second scene",
+  "Создаёт видео в 720p или 1080p по описанию, первому или первому и последнему кадрам либо референсам. Звук модели включён. Это не редактирование исходной съёмки.": "Generate video in 720p or 1080p using a prompt, first frame or a first/last frame pair, or references. Native audio is on. This does not edit existing footage.",
+  "Например: «Десять секунд камера медленно приближается к маяку; слышны волны».": "Try: “For ten seconds, the camera slowly approaches a lighthouse, with the sound of waves.”",
+  "Замена героя: изменить персонажа в сцене": "Character replacement: change the character in a scene",
+  "Открой «Замена героя», добавь свой ролик и фото нового персонажа. Seedance 2.6 Flash редактирует исходное видео; MAGI-2 пересоздаёт планы по референсам и не заменяет реальные лица. Результат генеративный: точное сохранение всех деталей исходника не гарантируется.": "Open Character replacement and add your clip and a photo of the new character. Seedance 2.6 Flash edits a source video. MAGI-2 recreates shots from references and does not replace real faces. Generative results are not guaranteed to preserve every detail.",
+  "Временно недоступно для новых заказов. Для говорящего портрета в этом режиме использовались фото лица и аудиозапись речи.": "Temporarily unavailable for new orders. This talking-portrait mode used a face photo and a speech recording.",
+  "Временно недоступно для новых заказов. Этот режим предназначен для подстройки движения губ под аудиозапись той же длины.": "Temporarily unavailable for new orders. This mode matches lip motions to an audio track of the same length.",
+  "Временно недоступно для новых заказов. Этот режим переносит движение из видео на персонажа с фотографии.": "Temporarily unavailable for new orders. This mode transfers motion from a video to a character in a photo.",
+  "Приложи исходный MP4 длиной 2–15 секунд. FrameHush HD увеличит разрешение до 4K. Выход может быть без звука; это не замена персонажа и не восстановление пропущенных кадров.": "Upload a 2–15 second MP4. FrameHush HD increases its resolution to 4K. The result may be silent; this does not replace characters or restore missing frames."
 }

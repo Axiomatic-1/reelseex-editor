@@ -15,9 +15,9 @@ summary{cursor:pointer;color:#133987}h3{margin:24px 0 0;font-size:17px}
 pre{font-variant-ligatures:none}code{color:#133987}pre code{color:inherit}
 </style><link rel="icon" href="./assets/logo.svg?v=strizh-1"></head>
 <body><img alt="ReelseeX" src="./assets/strizh-lockup.svg" style="display:block;width:135px;height:30px;margin-bottom:22px">
-<small>REELSEEX / STUDIO API 1.2.1</small>
+<small>REELSEEX / STUDIO API 1.3.0</small>
 <h1>Модели и референсы</h1>
-<p>Файлы для генерации принимает Revana. При запуске ReelseeX проверяет их доступность и цену до списания кредитов.</p>
+<p>Новые видеозаказы выполняются только через FrameHush. Референсы передаются выбранному поставщику после проверки параметров и точной стоимости. Недоступные видеомодели не переключаются на другого поставщика. Ранее принятые заказы сохраняют свой маршрут.</p>
 <p>Открой <a href="https://t.me/Reelseex_bot?start=api">API-ключи в боте</a>. Скопируй адрес API и создай ключ. Сохрани их в переменных окружения на своём сервере. Используй <code>REELSEEX_URL</code> для адреса без слэша в конце и <code>REELSEEX_API_KEY</code> для ключа.</p>
 <p>Полный ключ доступен один раз. Не вставляй его в ссылку, браузерный код, чат или репозиторий. При утечке отзови ключ в профиле. Действующие заказы продолжат выполняться.</p>
 <div class="box" id="windows">
@@ -50,7 +50,9 @@ py -3 .\studio-windows.py</pre>
 </div>
 <p>Обновляй <code>GET /v1/models</code> при открытии формы. Для текущих <code>model</code> и <code>mode</code> используй только их списки <code>aspect_ratios</code>, <code>resolutions</code>, <code>durations</code>, <code>styles</code> и правила <code>references</code>. Если у режима есть <code>references.video_resolutions</code>, загружай видео только для разрешений из этого списка. При смене режима очищай несовместимые поля. Обозначения чувствительны к регистру.</p>
 <ul>
-<li><strong>Happy Wan</strong> · <code>happy-wan</code> · 2–30 с. По умолчанию в студии выбрано 1080p. В совместимых режимах можно выбрать нативные 720p. Для видео по описанию доступен апскейл из 1080p в 2K, если каталог показывает этот вариант для выбранного формата. Текст, первый и последний кадры либо до 10 фото и одно видео. В режиме с референсами доступны стили аниме. При выборе такого стиля первый слот занимает пример стиля, фото автора начинаются с Image 2.</li>
+<li><strong>WAN 3.0</strong> · <code>happy-wan</code> (сохранённый идентификатор) · 3–15 с. Текст и режим референсов, до 10 фото и одно видео. Для аниме один слот фото занимает встроенный пример стиля. Дополнительные разрешения и апскейл доступны только если заявлены каталогом.</li>
+<li><strong>HappyWan</strong> · <code>happywan-49</code> · 10–45 с, 720p/1080p, по тексту, первому/последнему кадрам или референсам. Звук включён. Создаёт новую сцену, не редактирует исходник.</li>
+<li><strong>Muse2</strong> · <code>muse2</code> · 1–30 с, 720p, по тексту, первому кадру или референсам. Звук не гарантирован; исходное видео не редактируется.</li>
 <li><strong>Seedance 2.5 Standard</strong> · <code>seedance-2.5</code> · отдельная модель через FrameHush. Для видео по описанию, оживления первого кадра и фото-референсов выбирай нативное разрешение 720p или 1080p. Для видеореференсов доступно 1080p. Длительности, пропорции, настройки звука и требования к файлам перечислены в каталоге выбранного режима.</li>
 <li><strong>Kling 4.0</strong> · <code>kling-4</code> · 3–30 с, 1080p через FrameHush. Текст или первый и последний кадры. Это создание нового видео, не редактирование исходного MP4.</li>
 <li><strong>MAGI-2</strong> · <code>magi-2</code> · 4–30 с, фиксированные 1080p. Текст, кадры или до 10 фото и одно видео. Начальный кадр и общие референсы передаются в разных режимах.</li>
@@ -82,7 +84,7 @@ with open("frame.jpg", "rb") as file:
     ref = call("POST", "/v1/references", data=file,
                headers={"Content-Type": "image/jpeg"})
 
-spec = dict(model="happy-wan", mode="image-to-video",
+spec = dict(model="kling-4", mode="image-to-video",
             prompt="Камера медленно движется вдоль берега",
             aspect_ratio="9:16", resolution="1080p",
             duration=5, reference_ids=[ref["id"]])

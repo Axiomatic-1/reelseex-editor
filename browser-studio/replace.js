@@ -3,7 +3,7 @@ const replaceText = value => globalThis.ReelseexLocale?.t(value) ?? value;
 const $ = id => document.getElementById(id);
 const base = "/web-studio/replace/";
 const statuses = {queued:replaceText("В очереди"), running:replaceText("В работе"), done:replaceText("Готово"), error:replaceText("Ошибка"), cancelled:replaceText("Отменён")};
-const models = {nemesis:"Nemesis",wan:"Wan 3.0",magi:"MAGI-2",pro:"Kling",lite:"H3"};
+const models = {seedance:"Seedance 2.6 Flash",nemesis:"Nemesis",wan:"Wan 3.0",magi:"MAGI-2",pro:"Kling",lite:"H3"};
 let account, draft, available, busy=false, timer;
 const message = text => {$("feedback").textContent=text;};
 const pending = state => state?.status==="queued" || state?.status==="running";
@@ -49,6 +49,16 @@ function draw() {
     return remove;
   });
   $("photos").replaceChildren(...photoRows);
+  const pick=$("model");
+  pick.replaceChildren(...(editing ? draft.qualities || [] : []).map(id=>{
+    const item=document.createElement("option");item.value=id;item.textContent=models[id] || id;
+    return item;
+  }));
+  if(editing)pick.value=draft.quality;
+  pick.disabled=!editing || busy || pick.options.length<2;
+  $("method").textContent=editing ? replaceText(draft.quality==="seedance" ?
+    "Редактирует исходное видео в 720p. Отдельные детали могут измениться." :
+    "Создаёт новый вариант по референсам в 1080p. Точного совпадения с исходником не гарантирует.") : "";
   $("describe").hidden=!legacy || !photos.length;
   $("save-description").disabled=busy;
   $("description").disabled=busy;
@@ -131,6 +141,11 @@ $("cancel").onclick=()=>act(async()=>{
   await call(draft.id+"/cancel",{method:"POST"});
   setDraft(null);$("replacement").reset();
 });
+$("model").onchange=event=>{
+  const selected=event.target.value;
+  $("consent").checked=false;
+  void act(async()=>setDraft(await call(draft.id+"/quality",{method:"POST",json:{quality:selected}})));
+};
 $("consent").onchange=draw;
 $("refresh").onclick=refresh;
 $("save-description").onclick=()=>act(async()=>{
@@ -155,10 +170,11 @@ $("replacement").onsubmit=event=>{
   event.preventDefault();
   void act(async()=>{
     if(!draft?.can.go||!$("consent").checked)return;
-    message(replaceText("Проверяю цену у Revana…"));
+    message(replaceText("Проверяю стоимость перед запуском…"));
     let data;
     try {
       data=await call(draft.id+"/confirm",{method:"POST",
+        headers:{"X-Reelseex-Replace-Form":"fh-edit-1"},
         json:{price:draft.cost,expected:draft.updated_at,consent:true,model:draft.quality}});
     } catch (error) {
       if(error.status===409){$("consent").checked=false;await refresh();}

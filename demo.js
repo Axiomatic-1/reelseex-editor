@@ -508,12 +508,12 @@
     return !!(sub && (sub.kind === "person" || sub.actors?.some(actor => actor.photos.some(p => p.person))));
   }
   function swapQualities(x) {
-    return swapConsent(x.subject) ? ["wan"] : ["wan", "magi"];
+    return swapConsent(x.subject) ? ["seedance"] : ["seedance", "magi"];
   }
   function swapOut(x) {
     const draft = x.status === "draft";
     const qualities = swapQualities(x), quality = x.quality || qualities[0];
-    const prices = {pro: draft ? null : SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: 12, wan: 20}, pps = prices[quality];
+    const prices = {pro: draft ? null : SWAP_PRICE, lite: SWAP_PRICE_LITE, magi: 12, seedance: 12, wan: 20}, pps = prices[quality];
     return {id: x.id, status: x.status, quality, prices,
       qualities, source: x.source, subject: x.subject,
       cost: draft ? (x.source && qualities.includes(quality) ? Math.ceil(x.source.duration) * pps : null) : (x.charged || null),
@@ -521,8 +521,8 @@
       progress: (x.status === "queued" || x.status === "running") ? x.progress || null : null,
       result: x.status === "done" ? {duration: x.source.duration, who: x.subject.name_ru || x.subject.text || "Герои и фон"} : null,
       error: x.status === "error" ? x.error : null, recovery: x.recovery || {},
-      chunks: x.status === "done" && !["magi", "wan"].includes(quality) && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
-      can: {go: draft && qualities.includes(quality) && swapReady(x), cancel: draft, redo: x.status === "done" && qualities.includes(quality) && !["magi", "wan"].includes(quality) && x.subject?.mode !== "cast" && !(x.redo && x.redo.status === "running")},
+      chunks: x.status === "done" && !["magi", "wan", "seedance"].includes(quality) && x.subject?.mode !== "cast" ? swapChunks(x) : [], redo: x.redo || null,
+      can: {go: draft && qualities.includes(quality) && swapReady(x), cancel: draft, redo: false},
       created_at: x.created_at, updated_at: x.updated_at};
   }
   function swapChunks(x) {
@@ -720,13 +720,7 @@
   });
   on("POST", /^\/swap\/(\d+)\/redo$/, ([id], q, b) => {
     const x = getSwap(id);
-    if (x.status !== "done" || !swapQualities(x).includes(x.quality) || x.subject?.mode === "cast") throw err(409, "closed", "Переделка отрезка для этой замены недоступна.");
-    const c = swapChunks(x)[int(b && b.chunk)];
-    if (!c) throw err(400, "bad_request", "Такого куска в ролике нет.");
-    charge(c.cost, "swap", "redo:" + x.id);
-    x.redo = {id: 1, chunk: c.index, status: "running", cost: c.cost, progress: {stage: "video", title: "Генерирую видео", done: 0, total: 1}, error: null};
-    setTimeout(() => { x.redo = {id: 1, chunk: c.index, status: "done", cost: c.cost, progress: null, error: null}; }, 2500);
-    return {ok: true, swap: swapOut(x)};
+    throw err(400, "bad_request", "Новые проходы старой модели недоступны. Готовый ролик сохранён.");
   });
   on("POST", /^\/swap\/(\d+)\/go$/, ([id], q, b) => {
     const x = draftSwap(id);
@@ -734,7 +728,7 @@
     if (!swapReady(x)) throw err(400, "bad_request", "Укажи, кого заменить, и добавь описание или фото нового героя.");
     if (swapConsent(x.subject) && !(b && b.consent)) throw err(400, "bad_request", "На фото человек. Подтверди, что это ты или что у тебя есть разрешение этого человека на использование его внешности.");
     const quote = swapOut(x), cost = quote.cost;
-    if (!quote.qualities.includes(quote.quality) || (b?.price != null && cost !== b.price)) throw err(409, "closed", "Проверь модель и цену ещё раз.");
+    if (!quote.qualities.includes(quote.quality) || b?.model !== quote.quality || cost !== b?.price || b?.expected !== quote.updated_at) throw err(409, "closed", "Проверь модель и цену ещё раз.");
     x.quality = quote.quality;
     charge(cost, "swap", x.id);
     x.charged = cost;

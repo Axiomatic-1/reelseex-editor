@@ -112,5 +112,10 @@
   "Создаёт новую сцену в 1080p на 3–30 секунд по описанию или одному-двум кадрам.": "Creates a new 1080p scene of 3–30 seconds from a description or one to two frames.",
   "Например: приложи фото витрины и напиши: «Камера плавно приближается, освещение вечернее».": "Example: upload a shop-window photo and write: “The camera moves slowly closer, with evening lighting.”",
   "Открой «Замена героя», добавь свой ролик и фото нового персонажа. Wan 3.0 редактирует исходное видео и сохраняет его звук. MAGI-2 не предназначена для замены реальных лиц.": "Open Character Replacement, add your clip and a photo of the new subject. Wan 3.0 edits the source clip and preserves its sound. MAGI-2 is not intended for swapping real faces.",
-  "Старый режим больше недоступен. Выбери доступную модель в боте или Mini App.": "The former mode is unavailable. Select an available model in the bot or Mini App."
+  "Старый режим больше недоступен. Выбери доступную модель в боте или Mini App.": "The former mode is unavailable. Select an available model in the bot or Mini App.",
+  "Модель замены": "Replacement model",
+  "Замени героя по своему фото. Seedance редактирует исходное видео в 720p. Звук берётся из исходника. Результат появится здесь и в Telegram.": "Replace a subject using your photo. Seedance edits the source video in 720p. Original audio is preserved. The result appears here and in Telegram.",
+  "Редактирует исходное видео в 720p. Отдельные детали могут измениться.": "Edits the source video in 720p. Some details may change.",
+  "Создаёт новый вариант по референсам в 1080p. Точного совпадения с исходником не гарантирует.": "Creates a new 1080p variation from references. Matching the original is not guaranteed.",
+  "Проверяю стоимость перед запуском…": "Checking the price before starting…"
 }
