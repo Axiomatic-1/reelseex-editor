@@ -1,0 +1,16 @@
+
+/* Explicitly entitled private tester panel; conventional form and compact status rows. */
+.tester-panel .tester-label{display:grid;gap:6px;margin:12px 0}
+.tester-panel .tester-label>input,.tester-panel textarea{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:var(--surface-2,transparent);border:1px solid var(--hint,rgba(127,127,127,.45));border-radius:8px;padding:10px}
+.tester-panel .tester-check{display:flex;align-items:flex-start;gap:9px;margin:13px 0;line-height:1.4;font-size:13px}
+.tester-panel .tester-check>input{flex:none;margin-top:3px}
+.tester-panel .tester-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:5px;min-height:54px;width:100%;overflow-wrap:anywhere}
+.tester-panel .tester-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.tester-panel .tester-status{font-weight:600}
+
+
+.tester-panel [hidden]{display:none!important}
+.tester-panel .tester-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 12px}
+.tester-panel .tester-tabs>button{padding:10px;border:1px solid var(--line,#bdc8da);border-radius:8px;background:var(--panel,transparent);color:inherit;text-align:center;min-height:44px}
+.tester-panel .tester-tabs>button[aria-selected="true"]{font-weight:680;background:var(--accent,#183781);color:white}
+.tester-panel .tester-success{color:#17814f;font-size:14px}

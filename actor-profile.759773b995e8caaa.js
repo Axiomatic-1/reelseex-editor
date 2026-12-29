@@ -1,0 +1,119 @@
+/* Private Mini App profile. No local storage, public links or automatic launches. */
+const labels={
+  copper:"Copper waves · 32",slate:"Silver hair and beard · 42",indigo:"High bun · 36"
+};
+function requestId(){
+  if(crypto.randomUUID)return crypto.randomUUID();
+  const b=crypto.getRandomValues(new Uint8Array(16));
+  b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  const hex=Array.from(b,v=>v.toString(16).padStart(2,"0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
+
+export function mountActor({panel,allowed,h,api,local:t,section,confirmDialog,keepInput}){
+  const body=h("div",{class:"actor-content"}),status=h("p",{role:"status","aria-live":"polite"});
+  panel.replaceChildren(h("h1",null,t("Мой AI-актёр","My AI actor")),body,status);
+  const note=text=>h("p",{class:"hint"},text);
+  const btn=(text,click,cls="act")=>h("button",{type:"button",class:cls,onclick:click},text);
+  const ready=()=>allowed()&&panel.isConnected;
+  let busy=false;
+  function image(src,alt,cls){
+    if(typeof src!=="string"||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(src))throw Error("portrait");
+    return h("img",{class:cls,src,alt,draggable:"false"});
+  }
+  async function load(path="/actor",payload=null){
+    if(!ready()||busy)return;
+    busy=true;
+    const controls=[...body.querySelectorAll("input,button")];
+    controls.forEach(c=>c.disabled=true);
+    status.textContent=payload?t("Сохраняю…","Saving…"):t("Загружаю…","Loading…");
+    try{
+      const data=await api(path,payload?{method:"POST",body:payload,timeout:20000}:{preferConfigured:true});
+      if(!ready())return;
+      if(data?.actor===null&&data.looks?.length)edit(null,data.looks);
+      else if(data?.actor?.id&&Number.isSafeInteger(data.actor.version))saved(data.actor);
+      else throw Error("profile");
+      status.textContent="";
+    }catch(err){
+      if(!ready())return;
+      if([400,422].includes(err.status)&&payload){
+        controls.forEach(c=>c.disabled=false);
+        status.textContent=t("Проверь имя и выбранный образ.","Check the name and selected look.");
+      }else if([401,403,404].includes(err.status)){
+        body.replaceChildren();
+        status.textContent=t("Профиль недоступен. Открой приложение из Telegram.","Profile unavailable. Open the app in Telegram.");
+      }else{
+        const stale=err.status===409;
+        status.textContent=stale?t("Профиль изменился. Обнови данные.","The profile changed. Refresh it."):
+          t("Нет подтверждения от сервера.","No response from the server.");
+        // A lost write may have succeeded. A manual retry sends its original UUID and exact body.
+        body.replaceChildren(btn(stale?t("Обновить","Refresh"):t("Повторить","Retry"),
+          ()=>stale?load():load(path,payload)));
+      }
+    }finally{busy=false;}
+  }
+  function edit(actor,looks){
+    const name=keepInput(h("input",{type:"text",required:true,maxlength:32,minlength:2,
+      value:actor?.name||"",autocomplete:"off",placeholder:t("Например, Мира","For example, Mira")}));
+    const form=h("form");
+    if(!actor){
+      form.append(h("fieldset",{class:"actor-choices"},[
+        h("legend",null,t("Выбери образ","Choose a look")),
+        looks.map(look=>h("label",null,[
+          h("input",{type:"radio",name:"look",value:look.key,required:true}),
+          image(look.portrait,""),h("span",null,t(look.title,labels[look.key.split(".")[0]]||look.title))
+        ]))
+      ]));
+    }
+    form.append(h("label",{class:"actor-field"},[t("Имя актёра","Actor name"),name]));
+    if(actor)form.append(note(t("При смене имени нужно заново запросить смету.","Changing the name requires a new quote.")));
+    else form.append(h("label",{class:"actor-check"},[h("input",{type:"checkbox",required:true,name:"fictional"}),
+      t("Это вымышленный взрослый персонаж. Я не копирую реального человека.",
+        "This is a fictional adult character. I’m not copying a real person.")]));
+    form.append(h("button",{type:"submit",class:"act primary"},actor?t("Сохранить имя","Save name"):t("Сохранить актёра","Save actor")));
+    if(actor)form.append(btn(t("Отмена","Cancel"),()=>saved(actor)));
+    form.addEventListener("submit",event=>{
+      event.preventDefault();
+      if(busy||!ready()||!form.reportValidity())return;
+      const label=name.value.trim().normalize("NFC");
+      if(label.length<2||!/^\p{L}+(?:[ -]\p{L}+)*$/u.test(label)){
+        status.textContent=t("Введи от 2 до 32 букв. Можно добавить пробел или дефис.","Use 2–32 letters. Spaces and hyphens are allowed.");
+        name.focus();return;
+      }
+      if(actor&&actor.name===label){saved(actor);return;}
+      const change={request_id:requestId(),name:label};
+      if(actor)void load("/actor/rename",{...change,id:actor.id,version:actor.version});
+      else void load("/actor",{...change,look:form.elements.look.value,fictional_adult:form.elements.fictional.checked});
+    });
+    status.textContent="";
+    body.replaceChildren(section(actor?t("Новое имя","New name"):null,[
+      form,!actor?note(t("Портрет виден только тебе. Сохранение бесплатно и не запускает видео.",
+        "Only you can see your portrait. Saving is free and does not start a video.")):null
+    ]));
+  }
+  function saved(actor){
+    const remove=btn(t("Удалить","Delete"),async()=>{
+      if(busy||!ready())return;
+      const proceed=await confirmDialog(t("Удалить актёра «"+actor.name+"» и портрет? Восстановить их не получится. Оформленные заказы останутся.",
+        "Delete "+actor.name+" and the portrait permanently? Existing orders will remain."));
+      if(proceed&&remove.isConnected)void load("/actor/delete",{id:actor.id,version:actor.version,confirm:true,request_id:requestId()});
+    },"act actor-delete");
+    status.textContent="";
+    body.replaceChildren(section(null,[
+      h("div",{class:"actor-saved"},[
+        image(actor.portrait,t("Сохранённый портрет","Saved portrait"),"actor-portrait"),
+        h("div",null,[h("strong",null,actor.name),note(t("Приватный профиль","Private profile")),
+          note(t("Astra будет использовать этот портрет. Внешность в ролике может отличаться.",
+                 "Astra will use this portrait. Appearance may vary in the video."))])
+      ]),
+      h("div",{class:"acts"},[btn(t("Переименовать","Rename"),()=>edit(actor)),remove])
+    ]),section(t("Как снять ролик","Make a video"),[
+      h("p",null,t("Напиши или скажи в чате с ботом","Type or say this in the bot chat")),
+      h("blockquote",null,t("«С этим актёром сделай видео на 5 секунд у моря на закате»",
+        "“Make a 5-second video with this actor by the sea at sunset.”")),
+      note(t("Проверь смету. Только после подтверждения FrameHush получит портрет и описание сцены.",
+        "Review your quote. FrameHush will receive the portrait and scene only after you confirm."))
+    ]));
+  }
+  void load();
+}
