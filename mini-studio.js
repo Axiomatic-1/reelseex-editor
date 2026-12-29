@@ -1,99 +1,177 @@
 "use strict";
 
 window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, initialKind, initialModel, onPaid}) {
-  const lang=/^en(?:$|[-_])/i.test(window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || navigator.language || "ru")?"en":"ru";
-  const panel = h("div", {class: "anime-panel"});
+  const lang = /^en(?:$|[-_])/i.test(window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || navigator.language || "ru") ? "en" : "ru";
+  const panel = h("div", {class: "anime-panel mini-studio"});
   const labels = {
-    "text-to-video": "Видео по описанию", "image-to-video": "Оживить фото",
-    "reference-to-video": "Видео с референсами", "text-to-image": "Фото по описанию",
-    "image-edit": "Изменить фото",
+    "text-to-video": ["По тексту", "type"], "image-to-video": ["Оживить фото", "image"],
+    "reference-to-video": ["Референсы", "images"], "text-to-image": ["По тексту", "type"],
+    "image-edit": ["Изменить фото", "image"],
   };
   const phases = {queued: "В очереди", running: "Генерируется", done: "Результат отправлен в бот", error: "Ошибка"};
+  const icon = name => h("span", {class: "ms-icon ms-" + name, "aria-hidden": "true"});
   const model = h("select", {id: "mini-studio-model", "aria-describedby": "mini-studio-model-hint"});
   const modelHint = h("small", {id: "mini-studio-model-hint"});
-  const mode = h("select", {id: "mini-studio-mode"});
+  const help = h("details", {class: "ms-help"}, [h("summary", null, ["О модели", icon("down")]), modelHint]);
+  // One backing value for the native select and the touch-friendly mode buttons.
+  const mode = h("select", {id: "mini-studio-mode", tabindex: "-1", "aria-hidden": "true"});
+  const modes = h("div", {class: "ms-modes", role: "group", "aria-label": "Режим"});
   const resolution = h("select", {id: "mini-studio-resolution"});
   const ratio = h("select", {id: "mini-studio-ratio"});
   const duration = h("select", {id: "mini-studio-duration"});
   const audio = h("input", {type: "checkbox", id: "mini-studio-audio"});
-  const prompt = h("textarea", {id: "mini-studio-prompt", rows: 4, "aria-describedby": "mini-prompt-limit"});
+  const prompt = h("textarea", {id: "mini-studio-prompt", rows: 3, "aria-describedby": "mini-prompt-limit"});
   const promptHint = h("small", {id: "mini-prompt-limit"});
   const files = h("input", {type: "file", multiple: true, accept: "image/jpeg,image/png,image/webp",
-    id: "mini-studio-files"});
-  const fileHint = h("small");
-  const button = h("button", {type: "button", class: "act primary", onclick: submit}, ["Рассчитать стоимость"]);
-  const info = h("p", {role: "status"});
+    id: "mini-studio-files", "aria-describedby": "mini-file-hint"});
+  const fileHint = h("small", {id: "mini-file-hint"});
+  const fileTitle = h("strong");
+  const fileList = h("div", {class: "ms-files"});
+  const button = h("button", {type: "button", class: "act primary ms-calculate", onclick: submit});
+  const info = h("p", {class: "ms-status", role: "status"});
   const controls = [model, mode, resolution, ratio, duration, audio, prompt, files];
-  const field = (title, control) => h("div", null, [h("label", {for: control.id}, [title]), control]);
-  const durationField = field("Длительность, с", duration);
-  const audioField = field("Со звуком", audio);
-  const filesField = field("Фото", files);
-  filesField.append(fileHint);
-  const modelField = field("Модель", model);
-  modelField.append(modelHint);
-  const form = h("div", {class: "mini-studio-form"}, [modelField, field("Режим", mode),
-    field("Качество", resolution), field("Пропорции", ratio), durationField, audioField,
-    field("Описание", prompt), promptHint, filesField, button]);
+  const picker = (name, control) => h("div", {class: "ms-picker"}, [
+    h("label", {for: control.id}, [name]), control, icon("down")
+  ]);
+  const durationField = picker("Длина", duration);
+  const audioLabel = h("span");
+  const audioField = h("label", {class: "ms-sound", for: audio.id}, [audioLabel, audio]);
+  const filesField = h("div", {class: "ms-upload"}, [
+    h("label", {for: files.id}, [icon("plus"), fileTitle, files]), fileList, fileHint
+  ]);
+  const modelNote = h("span", {class: "ms-summary"});
+  const modelField = h("div", {class: "ms-model"}, [
+    h("div", {class: "ms-model-row"}, [icon("layers"), picker("Модель", model)]),
+    h("div", {class: "ms-about"}, [modelNote, help])
+  ]);
+  const editor = h("div", {class: "ms-editor"}, [
+    h("div", {class: "ms-caption"}, [h("label", {for: prompt.id}, ["Описание"]), promptHint]),
+    h("div", {class: "ms-input"}, [prompt])
+  ]);
+  const form = h("div", {class: "mini-studio-form"}, [
+    modelField, h("div", {class: "ms-mode-field"}, [mode, modes]),
+    h("div", {class: "ms-settings"}, [picker("Качество", resolution), picker("Формат", ratio), durationField]),
+    audioField, filesField, editor, info, button
+  ]);
+  const loading = h("p", {role: "status"}, ["Загружаем модели…"]);
   form.hidden = true;
-  panel.append(h("h1", null, ["Студия видео и фото"]), form, info);
+  panel.append(h("h1", null, ["Студия видео и фото"]), form, loading);
   let models = [], limits = {}, closed = false, busy = false, timer, deliveryChecks = 0;
-  prompt.value = draft.prompt || "";
+  let attachments = [], quotedPrice;
   const selected = () => models.find(item => item.id === model.value);
   const rule = () => selected()?.modes.find(item => item.id === mode.value);
   function options(control, choices, preferred, name = String) {
     control.replaceChildren(...choices.map(value => h("option", {value}, [name(value)])));
     if (choices.includes(preferred)) control.value = String(preferred);
+    if (control !== mode) control.parentElement.classList.toggle("ms-fixed", choices.length === 1);
   }
   function change() {
     if (draft.pending) info.textContent = "Параметры изменены. Проверь предыдущий заказ в чате.";
+    else if (!draft.order) info.textContent = "";
     delete draft.pending;
+    quotedPrice = undefined;
+    // Keep File handles only in the session draft. Never persist or upload on selection.
+    if (attachments.length && attachments.length <= rule().references.max_files &&
+        attachments.every(file => file.size <= (limits[file.type] || 0) * 1048576)) {
+      draft.attachments = attachments;
+    } else delete draft.attachments;
     draft.prompt = prompt.value;
     draft.options = {model:model.value,mode:mode.value,resolution:resolution.value,aspect_ratio:ratio.value,
       duration:duration.value,audio:audio.checked};
     paint();
   }
-  function syncMode() {
+  function showFiles() {
+    const refs = rule().references;
+    const video = Boolean(refs.videos?.[1]);
+    const single = refs.max_files === 1;
+    fileTitle.textContent = single && attachments.length ? "Заменить фото" :
+      video ? "Добавить фото или видео" : "Добавить фото";
+    fileList.replaceChildren(...attachments.map((file, i) => h("div", {class: "ms-file"}, [
+      h("span", null, [file.name]), h("button", {type:"button", "aria-label":"Убрать " + file.name, onclick: () => {
+        if (busy) return;
+        attachments.splice(i, 1);
+        showFiles();
+        change();
+      }}, [icon("x")])
+    ])));
+  }
+  function syncMode(saved) {
     const current = rule();
     if (!current) return;
+    prompt.dataset.dictateKey = "mini-studio-" + model.value + "-" + mode.value;
     modelHint.textContent = current.entry_guide?.[lang] || selected().entry_guide?.[lang] || selected().description || "";
-    modelHint.hidden = !modelHint.textContent;
-    if(modelHint.textContent)prompt.placeholder=lang==="en"?"Describe what you want to make or change…":"Что должно появиться или измениться в кадре?";
-    const limit = current.provider_prompt_max ?? current.prompt_max ?? 50000;
-    promptHint.textContent = "Studio · до 50 000 символов. Для этой модели · до " +
-      limit.toLocaleString("ru-RU") + " символов.";
-    options(resolution, current.resolutions, current.default_resolution);
-    options(ratio, current.aspect_ratios, "9:16");
-    options(duration, current.durations, current.default_duration);
-    durationField.hidden = !current.durations.length;
+    help.hidden = !modelHint.textContent;
+    help.open = false;
+    const seconds = current.durations;
+    const range = a => a[0] === a[1] ? a[0] : a.join("–");
+    const span = seconds.length ? range([seconds[0], seconds[seconds.length - 1]]) + " с" : "Изображение";
+    modelNote.textContent = [span, model.value === "muse2" ? "Звук не гарантирован" :
+      current.match_first_image ? "Формат как у фото" : ""].filter(Boolean).join(" · ");
+    prompt.placeholder = lang === "en" ? "Describe what you want to make or change…" :
+      ({"image-to-video": "Что оживить на фото? Как движется камера?",
+        "reference-to-video": "Как использовать образцы в этой сцене?",
+        "text-to-image": "Опиши сюжет, свет и стиль изображения…",
+        "image-edit": "Что изменить на фото, а что оставить?"})[mode.value] || "Опиши сцену, движение и свет…";
+    options(resolution, current.resolutions, saved?.resolution || current.default_resolution);
+    options(ratio, current.aspect_ratios, current.aspect_ratios.includes(saved?.aspect_ratio) ? saved.aspect_ratio : "9:16");
+    options(duration, seconds, seconds.includes(Number(saved?.duration)) ? Number(saved.duration) : current.default_duration, n => n + " с");
+    durationField.hidden = !seconds.length;
     audioField.hidden = !current.audio?.length;
-    audioField.querySelector("label").textContent = selected().id==="kling-4.5-preview"
-      ? (lang==="en"?"Native model sound · mute after download":"Звук модели включён · можно убрать после получения")
-      : (lang==="en"?"With sound":"Со звуком");
-    audio.checked = Boolean(current.audio?.includes(true));
+    audioLabel.textContent = model.value === "kling-4.5-preview" ?
+      (lang==="en"?"Native model sound · mute after download":"Звук модели включён · можно убрать после получения") :
+      (lang==="en"?"With sound":"Со звуком");
+    audio.checked = current.audio?.includes(saved?.audio) ? saved.audio : Boolean(current.audio?.includes(true));
     files.value = "";
-    filesField.hidden = !current.references.max_files;
-    const allowsVideo = Boolean(current.references.videos?.[1]);
-    files.accept = "image/jpeg,image/png,image/webp" + (allowsVideo ? ",video/mp4" : "");
-    filesField.querySelector("label").textContent = allowsVideo ? (lang === "en" ? "Photos or video" : "Фото или видео") : "Фото";
-    fileHint.textContent = (current.input_hint || "Фото: " + current.references.images.join("–") + ".") +
-      " JPEG, PNG, WebP." + (allowsVideo ? " MP4: " + current.references.videos.join("–") + " (" + current.references.video_seconds.join("–") + (lang === "en" ? " s), up to 40 MB." : " с), до 40 МБ.") : "");
-    change();
+    attachments = saved && !draft.pending ? draft.attachments || [] : [];
+    if (!saved) delete draft.attachments;
+    const refs = current.references;
+    filesField.hidden = !refs.max_files;
+    files.multiple = refs.max_files > 1;
+    const video = Boolean(refs.videos?.[1]);
+    files.accept = "image/jpeg,image/png,image/webp" + (video ? ",video/mp4" : "");
+    const count = refs.images[0] ? range(refs.images) : "до " + refs.images[1];
+    const hint = current.input_hint || (video ? "Добавь хотя бы один файл." : "");
+    fileHint.textContent = [hint, count + " фото · JPEG, PNG, WebP до " + (limits["image/jpeg"] || 12) + " МБ.",
+      video && "MP4 · " + range(refs.video_seconds) + " с, до " + (limits["video/mp4"] || 40) + " МБ.",
+      current.match_first_image && "Пропорции фото и видео должны совпадать."].filter(Boolean).join(" ");
+    showFiles();
+    for (const b of modes.children) b.setAttribute("aria-pressed", String(b.value === mode.value));
+    if (!saved) change();
+    else paint();
   }
-  function syncModel(preferred) {
+  function syncModel(saved) {
     const current = selected();
-
-    options(mode, current.modes.map(item => item.id), preferred, value => labels[value]);
-    syncMode();
+    const ids = current.modes.map(item => item.id);
+    options(mode, ids, saved?.mode, value => labels[value]?.[0] || value);
+    modes.replaceChildren(...ids.map(value => {
+      const [text, glyph] = labels[value] || [value, "layers"];
+      return h("button", {type: "button", value, onclick: () => {
+        if (busy || value === mode.value) return;
+        mode.value = value;
+        mode.dispatchEvent(new Event("change", {bubbles: true}));
+      }}, [icon(glyph), h("span", null, [text])]);
+    }));
+    syncMode(saved);
   }
   function paint() {
     const current = rule();
-    for (const control of controls) control.disabled = busy;
+    for (const control of controls) control.disabled = busy || (control.tagName === "SELECT" && control.options.length < 2);
+    for (const b of form.querySelectorAll(".ms-modes button, .ms-file button")) b.disabled = busy;
     audio.disabled = busy || current?.audio?.length !== 2;
     const active = ["queued", "running"].includes(draft.order?.status);
     button.disabled = busy || !current || active;
-    const cost = current?.prices?.[resolution.value]?.[duration.value || 1];
-    button.textContent = busy ? "Подождите…" : draft.pending ? "Повторить отправку" :
-      cost ? "Рассчитать стоимость · ≈" + cost + " кр." : "Рассчитать стоимость";
+    const limit = Math.min(current?.provider_prompt_max ?? 50000, current?.prompt_max ?? 50000);
+    const count = Array.from(prompt.value.trim()).length;
+    promptHint.textContent = count.toLocaleString("ru-RU") + " / " + limit.toLocaleString("ru-RU");
+    promptHint.classList.toggle("ms-over", count > limit);
+    const cost = quotedPrice ?? current?.prices?.[resolution.value]?.[duration.value || 1];
+    const title = busy ? "Подождите…" : active ? "Заказ в работе" :
+      draft.pending ? "Повторить отправку" : "Рассчитать стоимость";
+    const price = !busy && !active && !draft.pending && cost ? "≈" + cost + " кр." : "";
+    button.setAttribute("aria-label", title + (price ? " · " + price : ""));
+    button.setAttribute("aria-live", "polite");
+    button.replaceChildren(h("span", null, [title]));
+    if (price) button.append(h("strong", null, [price]));
   }
   async function refreshOrder() {
     if (closed || !draft.order) return;
@@ -130,13 +208,13 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
     }
   }
   async function submit() {
-    if (busy || closed) return;
+    if (busy || closed || button.disabled) return;
     busy = true;
     paint();
     try {
       if (!draft.pending) {
         const current = rule(), text = prompt.value.trim();
-        const refs = [...files.files];
+        const refs = attachments.slice();
         const length = Array.from(text).length;
         const max = current.prompt_max ?? 50000;
         const providerMax = current.provider_prompt_max ?? max;
@@ -150,7 +228,8 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
         if (refs.length < r.min_files || refs.length > r.max_files ||
             imageCount < r.images[0] || imageCount > r.images[1] ||
             videoCount < r.videos[0] || videoCount > r.videos[1]) {
-          throw new Error("Допустимо фото: " + r.images.join("–") + (r.videos[1] ? "; MP4: " + r.videos.join("–") : "") + ".");
+          if (!refs.length) throw new Error(r.videos[1] ? "Добавь фото или видео." : "Добавь фото.");
+          throw new Error("Проверь количество файлов. " + fileHint.textContent);
         }
         for (const file of refs) {
           if (!limits[file.type] || !(file.type.startsWith("image/") || (r.videos[1] && file.type === "video/mp4")) ||
@@ -158,6 +237,8 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
             throw new Error(r.videos[1] ? "Допустимо JPEG, PNG или WebP до 12 МБ, MP4 до 40 МБ." : "Проверь формат и размер фото. Допустимо JPEG, PNG или WebP до 12 МБ.");
           }
         }
+        if (videoCount && r.video_resolutions && !r.video_resolutions.includes(resolution.value))
+          throw new Error("Для видео выбери " + r.video_resolutions.join(" или ") + ".");
         const spec = {model: model.value, mode: mode.value, resolution: resolution.value,
           aspect_ratio: ratio.value, prompt: text, reference_ids: []};
         if (current.durations.length) spec.duration = Number(duration.value);
@@ -172,8 +253,7 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
         }
         // The wallet can change after the form opens. Refresh only this preview
         // from the server's authoritative quote, even if confirmation is canceled.
-        const prices = current.prices?.[spec.resolution];
-        if (prices) prices[spec.duration || 1] = quote.price;
+        quotedPrice = quote.price;
         if (quote.paid_credits < quote.price) {
           throw new Error("Не хватает " + (quote.price - quote.paid_credits) + " оплаченных кредитов.");
         }
@@ -186,6 +266,7 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
       deliveryChecks = 0;
       draft.order = await api("/mini-studio/generations", {method: "POST", body: draft.pending, timeout: 90000});
       delete draft.pending;
+      delete draft.attachments;
       void onPaid?.();
       clearTimeout(timer);
       await refreshOrder();
@@ -197,54 +278,69 @@ window.openMiniStudio = function ({h, api, upload, confirm, onClose, draft, init
         (draft.pending ? " Проверь историю или повтори отправку того же заказа." : "");
     } finally {
       busy = false;
-      if (!closed) paint();
+      if (!closed) {
+        paint();
+        if (info.textContent) info.scrollIntoView({block: "nearest"});
+      }
     }
   }
   model.addEventListener("change", () => syncModel());
-  mode.addEventListener("change", syncMode);
-  for (const control of [resolution, ratio, duration, audio, prompt, files]) control.addEventListener("input", change);
+  mode.addEventListener("change", () => syncMode());
+  for (const control of [resolution, ratio, duration, audio, prompt]) control.addEventListener("input", change);
+  files.addEventListener("change", () => {
+    if (!files.files.length) return;
+    const next = files.multiple ? [...attachments, ...files.files] : [...files.files];
+    if (next.length > rule().references.max_files) {
+      files.value = "";
+      info.textContent = "Слишком много файлов. Максимум — " + rule().references.max_files + ".";
+      info.scrollIntoView({block:"nearest"});
+      return;
+    }
+    attachments = next;
+    files.value = "";
+    showFiles();
+    change();
+  });
   onClose(() => { closed = true; clearTimeout(timer); });
   api("/mini-studio/models").then(data => {
     if (closed) return;
-    models = data.models;
-    limits = data.upload_limits;
-    if (!models.length) { info.textContent = "Студия временно недоступна."; return; }
-    const pending = draft.pending;
-    const exact=initialModel && models.find(m=>m.id===initialModel);
-    if(initialModel && !exact){info.textContent=lang==="en"?"Selected model is unavailable. No order created.":"Выбранная модель сейчас недоступна. Заказ не создан.";return;}
-    if(exact)models=[exact]; // Keep this named form and its pending quote bound to the same model.
-    const first = exact || initialKind && models.find(item=>item.modes.some(m=>m.id.endsWith(initialKind)||m.id===initialKind+"-edit"));
-    // A named entry has an exact model but no initialKind. Validate its draft against
-    // that model directly; the broad category filter applies only to category entries.
-    const compatible = exact ? draft.options?.model === exact.id :
-      !first || models.some(m => m.id === draft.options?.model &&
-        m.modes.some(mode => mode.id.endsWith(initialKind) || mode.id === initialKind + "-edit"));
-    const saved = pending || (compatible ? draft.options : null);
-    options(model, models.map(item => item.id), exact?.id || saved?.model || first?.id, id => models.find(item => item.id === id).name);
-    draft.pending = null;
-    syncModel(saved?.mode);
-    if(!pending && saved && saved.model===model.value && saved.mode===mode.value){
-      const current=rule();
-      if(current.resolutions.includes(saved.resolution))resolution.value=saved.resolution;
-      if(current.aspect_ratios.includes(saved.aspect_ratio))ratio.value=saved.aspect_ratio;
-      if(current.durations.includes(Number(saved.duration)))duration.value=saved.duration;
-      if(current.audio?.includes(saved.audio))audio.checked=saved.audio;
-      change();
+    models = data.models.filter(m => m.available !== false && m.modes?.length);
+    limits = data.upload_limits || {};
+    const byId = id => models.find(m => m.id === id);
+    const exact = initialModel && byId(initialModel);
+    if (initialModel && !exact) {
+      loading.textContent = lang==="en" ? "Selected model is unavailable. No order created." :
+        "Выбранная модель сейчас недоступна. Заказ не создан.";
+      return;
     }
-    if (pending && pending.model === model.value && pending.mode === mode.value) {
-      draft.pending = pending;
-      resolution.value = pending.resolution;
-      ratio.value = pending.aspect_ratio;
-      if (pending.duration) duration.value = String(pending.duration);
-      const fixedSound = model.value==="kling-4.5-preview" && rule()?.audio?.length===1 && rule().audio[0]===true;
-      audio.checked = fixedSound ? true : pending.audio ?? false;
-      if(fixedSound && pending.audio===false)
-        info.textContent = lang==="en" ? "Previous silent request: retry checks that exact request only. New clips include native sound."
-          : "Старый запрос без звука: повтор проверяет именно его. Новые ролики создаются со звуком модели.";
-      paint();
+    if (exact) models = [exact];
+    const accepts = m => !initialKind || m.modes.some(r => r.id.endsWith("-to-" + initialKind) || r.id === initialKind + "-edit");
+    const first = exact || [byId("muse2"), byId("kling-4.5-preview"), ...models].find(m => m && accepts(m));
+    if (!first) { loading.textContent = "Студия временно недоступна."; return; }
+    // Video and photo shortcuts share a session. Keep both drafts, including any
+    // confirmed request whose response was lost. Named entries have their own draft.
+    if (!initialModel && initialKind) {
+      const existing = draft.pending || draft.options;
+      const currentKind = existing?.mode?.endsWith("video") ? "video" : existing ? "image" : null;
+      if (currentKind && currentKind !== initialKind) {
+        const bucket = draft.byKind ||= Object.create(null);
+        draft = bucket[initialKind] ||= {};
+      }
     }
+    const saved = draft.pending || draft.options;
+    if (saved && !byId(saved.model)?.modes.some(r => r.id === saved.mode)) {
+      loading.textContent = "Модель или режим черновика сейчас недоступны. Черновик сохранён. Другую модель можно открыть во «Всех разделах».";
+      return;
+    }
+    prompt.value = draft.prompt ?? saved?.prompt ?? "";
+    options(model, models.map(item => item.id), saved?.model || first.id, id => byId(id).name);
+    syncModel(saved);
+    if (draft.pending?.audio === false && model.value === "kling-4.5-preview" && audio.checked && audio.disabled)
+      info.textContent = lang==="en" ? "Previous silent request: retry checks that exact request only. New clips include native sound."
+        : "Старый запрос без звука: повтор проверяет именно его. Новые ролики создаются со звуком модели.";
+    loading.hidden = true;
     form.hidden = false;
     void refreshOrder();
-  }).catch(error => { if (!closed) info.textContent = error.message || "Не удалось открыть студию."; });
+  }).catch(error => { if (!closed) loading.textContent = error.message || "Не удалось открыть студию."; });
   return panel;
 };
