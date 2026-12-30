@@ -1,0 +1,27 @@
+/* Compact new portrait section, inherits existing premium app palette. */
+.actor-panel .actor-portrait-hero{display:grid;min-width:0;gap:8px;padding:1px 0 3px}
+.actor-panel .actor-portrait-kicker{font:650 11px/1.35 var(--font);letter-spacing:.11em;color:var(--accent-text)}
+.actor-panel .actor-portrait-hero h2,.actor-panel .actor-portrait-status h2{font-size:clamp(21px,5.4vw,27px);line-height:1.13;letter-spacing:-.02em;text-transform:none}
+.actor-panel .actor-portrait-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 13px;border-block:1px solid var(--sep);padding:8px 0}
+.actor-panel .actor-portrait-price strong{font-size:clamp(25px,6vw,32px);font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}
+.actor-panel .actor-portrait-price span{font-size:13px;color:var(--hint);line-height:1.4}
+.actor-panel .actor-portrait-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.actor-panel .actor-portrait-field{display:grid;min-width:0;gap:5px;font-weight:600;font-size:14px}
+.actor-panel .actor-portrait-field select{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;padding:7px 8px;color:var(--fg);background:var(--field);border:1px solid var(--stroke);border-radius:10px;font:500 15px/1.3 var(--font);text-overflow:ellipsis}
+.actor-panel .actor-portrait-form .actor-check{margin:1px 0}
+.actor-panel .actor-portrait-form button,.actor-panel .actor-portrait-preview button{min-height:48px}
+.actor-panel .actor-portrait-status{display:flex;align-items:center;gap:10px}
+.actor-panel .actor-portrait-dot{display:block;width:10px;height:10px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--chip-on)}
+.actor-panel .actor-portrait-warn{color:var(--danger);font-weight:600}
+.actor-panel .actor-portrait-actions{display:flex;flex-wrap:wrap;gap:8px}
+.actor-panel .actor-portrait-actions button{min-height:44px;min-width:125px;flex:1 1 125px}
+.actor-panel .actor-portrait-preview{display:grid;justify-items:stretch;gap:12px;min-width:0}
+.actor-panel .actor-portrait-result{display:block;width:min(100%,290px);max-height:58vh;object-fit:contain;aspect-ratio:9/16;border-radius:12px;justify-self:center;background:var(--field)}
+.actor-panel .actor-portrait-field select:focus-visible,.actor-panel .actor-check input:focus-visible{outline:2px solid var(--accent-text);outline-offset:3px}
+.actor-panel [aria-busy=true]{cursor:progress}
+@media (max-width:360px){.actor-panel .actor-portrait-fields{gap:9px}.actor-panel .actor-portrait-field select{font-size:14px;padding:6px 5px}}
+
+.actor-panel .actor-portrait-form{gap:10px}
+.actor-panel .actor-portrait-field:last-child{grid-column:1/-1}
+.actor-panel .actor-portrait-field{gap:4px}
+.actor-panel .actor-portrait-form button,.actor-panel .actor-portrait-preview button{scroll-margin-bottom:100px}
